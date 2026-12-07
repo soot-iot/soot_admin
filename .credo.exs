@@ -41,7 +41,9 @@
       # If you create your own checks, you must specify the source files for
       # them here, so they can be loaded by Credo before running the analysis.
       #
-      requires: [],
+      # Shared check shipped in ash_pki's repo (a git dep, so its priv/
+      # is on disk under deps/).
+      requires: ["deps/ash_pki/priv/credo/checks/no_authorize_false.ex"],
       #
       # If you want to enforce a style guide and need a more traditional linting
       # experience, you can change `strict` to `true` below:
@@ -75,6 +77,10 @@
           {Credo.Check.Consistency.SpaceAroundOperators, []},
           {Credo.Check.Consistency.SpaceInParentheses, []},
           {Credo.Check.Consistency.TabsOrSpaces, []},
+
+          # The admin UI must never bypass Ash policies: every read runs
+          # as the signed-in user.
+          {AshPki.Credo.NoAuthorizeFalse, []},
 
           #
           ## Design Checks

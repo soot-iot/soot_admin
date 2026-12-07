@@ -2,13 +2,13 @@ defmodule SootAdmin.MixProject do
   use Mix.Project
 
   @version "0.1.0"
-  @source_url "https://github.com/lawik/soot_admin"
+  @source_url "https://github.com/soot-iot/soot_admin"
 
   def project do
     [
       app: :soot_admin,
       version: @version,
-      elixir: "~> 1.16",
+      elixir: "~> 1.18",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       consolidate_protocols: Mix.env() == :prod,
@@ -42,7 +42,7 @@ defmodule SootAdmin.MixProject do
   defp elixirc_paths(_), do: ["lib"]
 
   defp description do
-    "Cinder table configs and LiveView components for Soot resources."
+    "Admin UI for Soot: Cinder tables, dashboard summary and a LiveView installer."
   end
 
   defp package do
@@ -68,34 +68,37 @@ defmodule SootAdmin.MixProject do
     [
       format: "format --migrate",
       credo: "credo --strict",
+      # Without --config sobelow always exits 0; .sobelow-conf sets `exit`.
+      sobelow: "sobelow --config",
       lint: ["format --check-formatted", "credo --strict", "sobelow"]
     ]
   end
 
   defp deps do
     [
-      {:ash, "~> 3.24"},
+      {:ash, "~> 3.39"},
       {:ash_pki, github: "soot-iot/ash_pki", branch: "main", override: true},
       {:soot_core, github: "soot-iot/soot_core", branch: "main", override: true},
       {:soot_telemetry, github: "soot-iot/soot_telemetry", branch: "main", override: true},
       {:soot_segments, github: "soot-iot/soot_segments", branch: "main", override: true},
-      {:cinder, "~> 0.12"},
-      {:phoenix_live_view, "~> 1.0"},
+      {:cinder, "~> 0.18"},
+      {:phoenix_live_view, "~> 1.2"},
       # Brings the `ash_authentication_live_session` macro the
       # generated `/admin` scope uses, plus the install task that
       # `mix soot.install` composes to wire it into the operator's
       # router.
-      {:ash_authentication_phoenix, "~> 2.16"},
-      {:igniter, "~> 0.6", optional: true},
-      {:jason, "~> 1.4"},
+      {:ash_authentication_phoenix, "~> 2.17"},
+      {:igniter, "~> 0.9", optional: true},
 
       # Dev / test
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
-      {:ex_doc, "~> 0.34", only: [:dev], runtime: false},
+      {:lazy_html, ">= 0.1.0", only: :test},
+      {:simple_sat, "~> 0.1", only: [:dev, :test]},
+      {:ex_doc, "~> 0.40", only: [:dev], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
-      {:sobelow, "~> 0.13", only: [:dev, :test], runtime: false},
-      {:usage_rules, "~> 1.2", only: [:dev], runtime: false}
+      {:sobelow, "~> 0.19", only: [:dev, :test], runtime: false},
+      {:usage_rules, "~> 1.3", only: [:dev], runtime: false}
     ]
   end
 end

@@ -7,7 +7,7 @@
   format: "txt",
   out: "",
   threshold: "low",
-  ignore: ["Traversal.FileModule"],
+  ignore: [],
   ignore_files: [],
   details: nil,
   all_details: nil,

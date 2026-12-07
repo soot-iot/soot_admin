@@ -91,6 +91,11 @@ DeviceTable.table(assigns)   # Phoenix component wrapping Cinder.collection
 labels, filters and sort flags. It takes `actor` (required), and
 optionally `query`, `id` and `page_size` (default 25).
 
+Before rendering, `table/1` checks the columns against the resource it
+was given (`SootAdmin.validate_columns/2`) and raises `ArgumentError`
+naming any attribute the resource lacks, so a host override that
+dropped an attribute fails with its name instead of an empty column.
+
 ```elixir
 defmodule MyAppWeb.Admin.DevicesLive do
   use MyAppWeb, :live_view
@@ -141,9 +146,14 @@ certificates, certificates expiring within `:expiring_within_days`
 (default 30), streams and segments, plus the `:recent_sessions`
 (default 10) most recent ingest sessions.
 
+An ingest session names its device by `soot_core` device id. `load/2`
+also reads those devices as the same actor (`:device_serials`, serial by
+id) and the dashboard shows each session's device serial; a device the
+actor cannot read is shown by its id.
+
 ### Charting
 
-`SootAdmin.SegmentChart.chart_spec/2` returns `%{sql, columns, chart_meta}`
+`SootAdmin.SegmentChart.chart_spec/2` returns `%{sql, columns, status, chart_meta}`
 for an operator-supplied chart renderer:
 
 ```elixir
@@ -157,11 +167,18 @@ spec = SootAdmin.SegmentChart.chart_spec(MyApp.Segments.VibrationP95,
 The library does not ship a renderer or run the SQL. `chart_meta` has
 `title`, `x_axis`, `y_axes` and `series_for`.
 
+`status` is the segment's status in `soot_segments`: a `:paused` segment
+still charts (nothing was rolled up while it was paused), a `:retired`
+one raises `ArgumentError` unless `:target` names the table to read.
+
 ## What this library is not
 
-- Not a place to act on resources: there are no revoke, quarantine or
-  retire controls. Add those in your own LiveViews by calling the
-  resource actions with `actor: @current_user`.
+- Not a place to act on resources: there are no controls to revoke a
+  certificate, quarantine or retire a device, or pause a stream or a
+  segment. The tables show the resulting state (`status`, `state`
+  columns). Add controls in your own LiveViews by calling the resource
+  actions with `actor: @current_user`; the resource policies then
+  decide, as they do for the reads.
 - Not a chart renderer.
 - Not a real-time fleet map / device console / SSH-like terminal.
 - Not a customizable-dashboard framework.

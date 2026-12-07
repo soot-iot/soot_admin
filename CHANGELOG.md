@@ -7,6 +7,14 @@ the project adheres to semantic versioning.
 ## [Unreleased]
 
 ### Added
+- `SegmentChart.chart_spec/2` returns the segment's `status`; a retired
+  segment raises (soot_segments now acts on `SegmentRow.status`).
+- The Overview's recent ingest sessions show the device's serial
+  (`summary.device_serials`, read as the actor) instead of a raw id;
+  ingest sessions now reference `soot_core` device UUIDs.
+- Every `table/1` runs `SootAdmin.validate_columns/2` against the
+  resource it renders and raises `ArgumentError` for a missing
+  attribute. The function used to be called by tests only.
 - `SootAdmin.Overview`: `load/2` (counts and recent ingest sessions,
   read as the given actor) and the `dashboard/1` component. The
   generated Overview tab renders it instead of placeholder text.

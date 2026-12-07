@@ -34,7 +34,9 @@ defmodule Mix.Tasks.SootAdmin.Install.Docs do
     Re-running the installer leaves existing files and an existing
     `/admin` scope untouched.
 
-    See the `UI-SPEC.md` in the `soot` package for the full design.
+    The pages are read-only: they list and filter, and have no controls
+    that change a resource. `docs/UI-SPEC.md` in the `soot` repository
+    describes the wider operator console this is the read side of.
 
     ## Example
 
@@ -321,8 +323,9 @@ if Code.ensure_loaded?(Igniter) do
         #{title} tab in the Soot admin UI.
 
         Reads run as the signed-in user, so the Soot resource policies
-        decide what is shown. Operators can extend this with their own
-        filters, actions, and supplementary panels. The framework does
+        decide what is shown. The page is read-only as generated; it is
+        yours to extend with filters, panels, or controls that call the
+        resource actions with `actor: @current_user`. The installer does
         not re-touch this file once generated.
         \"\"\"
 

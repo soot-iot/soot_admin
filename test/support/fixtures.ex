@@ -9,7 +9,7 @@ defmodule SootAdmin.Test.Fixtures.VibrationStream do
     fields do
       field :ts, :timestamp_us, required: true
       field :tenant_id, :string, dictionary: true, server_set: true, required: true
-      field :device_id, :string, dictionary: true, required: true
+      field :device_id, :string, dictionary: true, server_set: true, required: true
       field :axis_x, :float32
       field :sequence, :uint64, monotonic: true
     end

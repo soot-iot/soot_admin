@@ -56,8 +56,11 @@ defmodule SootAdmin.SegmentChartTest do
 
     spec = SegmentChart.chart_spec(VibrationP95Segment, from: from, until: until)
 
-    assert spec.sql =~ "bucket >= '2026-04-25T00:00:00Z'"
-    assert spec.sql =~ "bucket <  '2026-04-26T00:00:00Z'"
+    # The literal format belongs to soot_segments; check the window
+    # reached it rather than pinning its SQL.
+    assert spec.sql == SootSegments.Query.sql(VibrationP95Segment, from: from, until: until)
+    assert spec.sql =~ ~r/bucket >= .*2026-04-25/
+    assert spec.sql =~ ~r/bucket <\s+.*2026-04-26/
   end
 
   test ":dims narrows the columns list" do

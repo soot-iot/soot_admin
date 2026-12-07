@@ -1,6 +1,10 @@
 defmodule SootAdmin.DeviceTable do
   @moduledoc """
-  Cinder table over `SootCore.Device`.
+  Cinder table over the device resource: `SootCore.device/0`, which is
+  the module the host registered under `config :soot_core, device:`
+  (`mix soot_core.install` generates `MyApp.Device`), looked up on every
+  call. Only an application that configured none gets the library's
+  ETS-backed `SootCore.Device`.
 
   Defaults to all devices visible to the actor, sortable by
   `last_seen_at` and filterable by `state` / `tenant_id` / `model`.
@@ -51,7 +55,7 @@ defmodule SootAdmin.DeviceTable do
     * `:tenant_id` — restrict to one tenant.
     * `:state` — restrict to one state.
     * `:base_query` — start from an existing `Ash.Query` instead of
-      `SootCore.Device`.
+      a new one on `resource/0`.
   """
   @spec query(keyword()) :: Ash.Query.t()
   def query(opts \\ []) do

@@ -75,8 +75,15 @@ an error row in each table and "—" for each overview figure.
 | `SootAdmin.SegmentTable`         | `SootSegments.segment_row/0` | registered segments and their MV target               |
 | `SootAdmin.SegmentChart`         | `SootSegments.Query`         | builds SQL + columns + chart metadata (no renderer)   |
 
-Resources are resolved at runtime, so the tables follow the host's
-`config :soot_core, device: MyApp.Device` style overrides.
+Resources are resolved on every call, never at compile time, so the
+tables, the overview and `ingest_sessions_query/1` read the host's
+resources: the modules the sibling installers generate and register
+(`config :soot_core, device: MyApp.Device`, `config :ash_pki,
+certificate: MyApp.Certificate`, `config :soot_telemetry, stream_row:
+MyApp.TelemetryStream, ingest_session: MyApp.IngestSession`, `config
+:soot_segments, segment_row: MyApp.SegmentRow`). The libraries'
+ETS-backed defaults (`SootCore.Device`, `AshPki.Certificate`, ...) are
+only what an application that configured nothing gets.
 
 Each table module exposes:
 

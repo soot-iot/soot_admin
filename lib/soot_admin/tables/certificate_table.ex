@@ -1,7 +1,12 @@
 defmodule SootAdmin.CertificateTable do
   @moduledoc """
-  Cinder table over `AshPki.Certificate`. Sortable by `not_after` so
-  expiring certs surface at the top.
+  Cinder table over the certificate resource. Sortable by `not_after`
+  so expiring certs surface at the top.
+
+  The resource is `AshPki.certificate/0`: the module the host registered
+  under `config :ash_pki, certificate:` (`mix ash_pki.install` generates
+  `MyApp.Certificate`), looked up on every call. Only an application that
+  configured none gets the library's ETS-backed `AshPki.Certificate`.
   """
 
   use Phoenix.Component
@@ -39,7 +44,7 @@ defmodule SootAdmin.CertificateTable do
     * `:issuer_id` — restrict to one issuing CA.
     * `:expiring_within_days` — only certs whose `not_after` is within N days.
     * `:base_query` — start from an existing `Ash.Query` instead of
-      `AshPki.Certificate`.
+      a new one on `resource/0`.
   """
   @spec query(keyword()) :: Ash.Query.t()
   def query(opts \\ []) do

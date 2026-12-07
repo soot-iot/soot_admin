@@ -6,6 +6,16 @@ the project adheres to semantic versioning.
 
 ## [Unreleased]
 
+### Documentation
+- The moduledocs of every table, the telemetry panel and the overview
+  named the libraries' ETS-backed defaults (`SootTelemetry.StreamRow`,
+  `SootTelemetry.IngestSession`, `AshPki.Certificate`, `SootCore.Device`,
+  `SootSegments.SegmentRow`) as what they read. They read the resources
+  the host configured (`SootTelemetry.stream_row/0` and so on, looked up
+  on every call); the docs and README now say so, and
+  `test/soot_admin/configured_resources_test.exs` proves it with
+  non-default resources registered for all five.
+
 ### Added
 - `SegmentChart.chart_spec/2` returns the segment's `status`; a retired
   segment raises (soot_segments now acts on `SegmentRow.status`).

@@ -1,7 +1,9 @@
 defmodule SootAdmin.EnrollmentQueue do
   @moduledoc """
-  Devices waiting to be provisioned. Filters `SootCore.Device` to the
-  states that need an operator's attention:
+  Devices waiting to be provisioned. Filters the device resource
+  (`SootCore.device/0`: the host's configured module, else the library's
+  ETS-backed `SootCore.Device`) to the states that need an operator's
+  attention:
 
     * `:unprovisioned` — row exists, no cert. Need to mint a bootstrap
       token + bootstrap cert.
@@ -41,7 +43,7 @@ defmodule SootAdmin.EnrollmentQueue do
   Opts:
     * `:tenant_id` — restrict to one tenant.
     * `:base_query` — start from an existing `Ash.Query` instead of
-      `SootCore.Device`.
+      a new one on `resource/0`.
   """
   @spec query(keyword()) :: Ash.Query.t()
   def query(opts \\ []) do

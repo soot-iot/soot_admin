@@ -1,6 +1,12 @@
 defmodule SootAdmin.SegmentTable do
   @moduledoc """
-  Cinder table over `SootSegments.SegmentRow` (registered segments).
+  Cinder table over the registered segments.
+
+  The resource is `SootSegments.segment_row/0`: the module the host
+  registered under `config :soot_segments, segment_row:`
+  (`mix soot_segments.install` generates `MyApp.SegmentRow`), looked up
+  on every call. Only an application that configured none gets the
+  library's ETS-backed `SootSegments.SegmentRow`.
 
   The companion `SootAdmin.SegmentChart` (separate module) renders a
   time-series chart from the corresponding ClickHouse MV via
@@ -39,7 +45,7 @@ defmodule SootAdmin.SegmentTable do
   @doc """
   Base query sorted by name. Opts:
     * `:base_query` — start from an existing `Ash.Query` instead of
-      `SootSegments.SegmentRow`.
+      a new one on `resource/0`.
   """
   @spec query(keyword()) :: Ash.Query.t()
   def query(opts \\ []) do

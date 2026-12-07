@@ -1,8 +1,15 @@
 defmodule SootAdmin.TelemetryStreamPanel do
   @moduledoc """
-  Cinder table over `SootTelemetry.StreamRow` (the registered streams),
-  with a sibling helper for showing per-(device, stream) ingest stats
-  pulled from `SootTelemetry.IngestSession`.
+  Cinder table over the registered telemetry streams, with a sibling
+  helper for showing per-(device, stream) ingest stats.
+
+  The streams are read from `SootTelemetry.stream_row/0` and the ingest
+  sessions from `SootTelemetry.ingest_session/0`: the resources the host
+  registered under `config :soot_telemetry` (`mix soot_telemetry.install`
+  generates `MyApp.TelemetryStream` and `MyApp.IngestSession`), looked up
+  on every call. Only an application that configured none gets the
+  library's ETS-backed `SootTelemetry.StreamRow` /
+  `SootTelemetry.IngestSession`.
   """
 
   use Phoenix.Component
@@ -11,7 +18,7 @@ defmodule SootAdmin.TelemetryStreamPanel do
   @doc """
   Underlying Ash resource. Resolves at runtime via
   `SootTelemetry.stream_row/0` so the panel follows
-  `config :soot_telemetry, stream_row: MyApp.StreamRow`.
+  `config :soot_telemetry, stream_row: MyApp.TelemetryStream`.
   """
   @spec resource() :: module()
   def resource, do: SootTelemetry.stream_row()
@@ -34,9 +41,9 @@ defmodule SootAdmin.TelemetryStreamPanel do
   end
 
   @doc """
-  Plain Ash query over StreamRow. Opts:
+  Plain Ash query over the stream resource. Opts:
     * `:base_query` — start from an existing `Ash.Query` instead of
-      `SootTelemetry.StreamRow`.
+      a new one on `resource/0`.
   """
   @spec query(keyword()) :: Ash.Query.t()
   def query(opts \\ []) do

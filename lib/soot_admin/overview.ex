@@ -3,6 +3,13 @@ defmodule SootAdmin.Overview do
   Dashboard summary for the admin Overview tab: fleet counts plus the
   most recent ingest sessions.
 
+  Every figure is read from the resources the host configured
+  (`SootCore.device/0`, `AshPki.certificate/0`,
+  `SootTelemetry.stream_row/0`, `SootTelemetry.ingest_session/0`,
+  `SootSegments.segment_row/0`), looked up on every call; the libraries'
+  ETS-backed defaults are only used by an application that configured
+  none.
+
   An ingest session carries the `soot_core` device's id. The summary
   also loads those devices (as the same actor) so the dashboard can show
   each session's device serial; a device the actor cannot read, or that

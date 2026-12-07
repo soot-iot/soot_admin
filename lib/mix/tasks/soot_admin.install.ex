@@ -35,8 +35,8 @@ defmodule Mix.Tasks.SootAdmin.Install.Docs do
     `/admin` scope untouched.
 
     The pages are read-only: they list and filter, and have no controls
-    that change a resource. `docs/UI-SPEC.md` in the `soot` repository
-    describes the wider operator console this is the read side of.
+    that change a resource. [UI-SPEC](https://github.com/soot-iot/soot/blob/main/docs/UI-SPEC.md)
+    in the `soot` repository describes the wider operator console this is the read side of.
 
     ## Example
 

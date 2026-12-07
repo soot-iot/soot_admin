@@ -41,9 +41,9 @@
       # If you create your own checks, you must specify the source files for
       # them here, so they can be loaded by Credo before running the analysis.
       #
-      # Shared check shipped in ash_pki's repo (a git dep, so its priv/
-      # is on disk under deps/).
-      requires: ["deps/ash_pki/priv/credo/checks/no_authorize_false.ex"],
+      # The shared `AshPki.Credo.NoAuthorizeFalse` check is compiled into
+      # ash_pki (when the project has credo), so nothing to require.
+      requires: [],
       #
       # If you want to enforce a style guide and need a more traditional linting
       # experience, you can change `strict` to `true` below:

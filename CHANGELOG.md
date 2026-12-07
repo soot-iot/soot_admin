@@ -7,6 +7,14 @@ the project adheres to semantic versioning.
 ## [Unreleased]
 
 ### Added
+- `SootAdmin.Overview`: `load/2` (counts and recent ingest sessions,
+  read as the given actor) and the `dashboard/1` component. The
+  generated Overview tab renders it instead of placeholder text.
+- Generated sidebar shows the signed-in user and a sign-out link, and
+  navigates between tabs with live navigation.
+- LiveView tests that compile the installer's output and mount every
+  generated page as an admin, as a signed-in non-admin and anonymously.
+- `AshPki.Credo.NoAuthorizeFalse` (from ash_pki) in `.credo.exs`.
 - `:page_size` attribute on every `table/1` component (was DeviceTable-only).
 - `:base_query` opt is now documented on every `query/1` helper.
 - Render smoke tests for every public Phoenix component asserting
@@ -19,6 +27,19 @@ the project adheres to semantic versioning.
 - Test coverage for `:base_query` opt on every `query/1` helper.
 
 ### Changed
+- Elixir 1.20.5 / OTP 29.1.3; `elixir: "~> 1.18"`. ash 3.39,
+  cinder 0.18, phoenix_live_view 1.2, ash_authentication_phoenix 2.17,
+  igniter 0.9.
+- `table/1` components generate their columns from `column_specs/0`
+  through one shared component, so labels, filter types and sort flags
+  in the specs are what is rendered (labels used to be ignored).
+- `DeviceTable` sorts by `last_seen_at` descending with never-seen
+  devices last (they used to come first).
+- `tenant_id` / `batch_id` column filters match a whole id instead of
+  doing a substring match on a UUID column.
+- `mix soot_admin.install` skips modules that already exist, so a
+  re-run no longer fails on the generated files.
+- `mix sobelow` runs with `--config` so findings fail the build.
 - Migrate every `<Cinder.Table.table>` call to `<Cinder.collection>`
   ahead of cinder 1.0 dropping the `Cinder.Table.table` shim.
 - `column_specs/0` is now the documented source of truth for what
@@ -47,6 +68,9 @@ the project adheres to semantic versioning.
   (the implementation only consults `Ash.Resource.Info.attributes/1`).
 
 ### Removed
+- `--example` flag on `mix soot_admin.install` (it did nothing).
+- Unused `jason` dependency.
+- `QUALITY-REVIEW.md` (resolved).
 - `:tenant` attr on `DeviceTable.table` and `EnrollmentQueue.table`
   (the underlying resources are not multitenant; passing the attr
   was a no-op at best).

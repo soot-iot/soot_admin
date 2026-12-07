@@ -30,12 +30,12 @@ defmodule SootAdmin.DeviceTableTest do
     assert :ok = SootAdmin.validate_columns(DeviceTable.resource(), DeviceTable.column_specs())
   end
 
-  test "query/0 returns an Ash query sorted by last_seen_at desc" do
+  test "query/0 returns an Ash query sorted by last_seen_at desc, never-seen devices last" do
     query = DeviceTable.query()
 
     assert %Ash.Query{} = query
     assert query.resource == SootCore.Device
-    assert query.sort == [last_seen_at: :desc]
+    assert query.sort == [last_seen_at: :desc_nils_last]
   end
 
   test "query/1 with :tenant_id filters by it" do

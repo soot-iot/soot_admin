@@ -1,25 +1,20 @@
 defmodule SootAdmin do
   @moduledoc """
-  Cinder table configs and LiveView component shells for the Soot
-  resources.
+  Admin UI building blocks for the Soot resources.
 
-  Each table module exposes:
+    * Table modules (`SootAdmin.DeviceTable`, `SootAdmin.EnrollmentQueue`,
+      `SootAdmin.CertificateTable`, `SootAdmin.TelemetryStreamPanel`,
+      `SootAdmin.SegmentTable`) each expose `resource/0`, `query/1`,
+      `column_specs/0` and a `table/1` Phoenix component that renders
+      those columns with `Cinder.collection`.
+    * `SootAdmin.Overview` loads and renders dashboard counts.
+    * `SootAdmin.SegmentChart` builds chart SQL and metadata.
+    * `mix soot_admin.install` generates the `/admin` router scope,
+      layout, sidebar and one LiveView per tab in the host app.
 
-    * `resource/0`, `query/1`, `column_specs/0` — plain-data getters the
-      operator can compose with their own LiveView. Easily testable.
-    * a Phoenix component (`table/1` or similar) — a thin wrapper around
-      `Cinder.collection` with the right `:col` slots pre-baked.
-
-  Operators mount these into their own Phoenix LiveView app — this
-  library does not own routing, auth, layout, or theme.
-
-  See:
-
-    * `SootAdmin.DeviceTable`
-    * `SootAdmin.CertificateTable`
-    * `SootAdmin.EnrollmentQueue`
-    * `SootAdmin.TelemetryStreamPanel`
-    * `SootAdmin.SegmentTable`
+  Everything is read-only and runs as the actor passed in, so the
+  upstream resource policies apply. Routing, auth and theme belong to
+  the host app.
   """
 
   @doc """

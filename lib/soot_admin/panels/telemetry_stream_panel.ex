@@ -17,8 +17,9 @@ defmodule SootAdmin.TelemetryStreamPanel do
   def resource, do: SootTelemetry.stream_row()
 
   @doc """
-  Column specifications. This list is the documented source of truth
-  for what columns `table/1` renders — keep the HEEx in sync.
+  Column specifications: `{field, opts}` with `:label`, and optionally
+  `:filter` (a Cinder filter type) and `:sort`. `table/1` renders
+  exactly these columns, in this order.
   """
   @spec column_specs() :: [{atom(), keyword()}]
   def column_specs do
@@ -60,18 +61,21 @@ defmodule SootAdmin.TelemetryStreamPanel do
   attr :id, :string, default: "soot-telemetry-streams"
   attr :page_size, :integer, default: 25
 
+  @doc "Phoenix component wrapping `Cinder.collection` with the telemetry stream columns."
   def table(assigns) do
-    assigns = assign(assigns, :query, assigns[:query] || query())
+    assigns =
+      assigns
+      |> assign(:query, assigns[:query] || query())
+      |> assign(:columns, column_specs())
 
     ~H"""
-    <Cinder.collection id={@id} query={@query} actor={@actor} page_size={@page_size}>
-      <:col :let={s} field="name" filter={:text} sort>{s.name}</:col>
-      <:col :let={s} field="status" filter={:select} sort>{s.status}</:col>
-      <:col :let={s} field="tenant_scope" filter={:select}>{s.tenant_scope}</:col>
-      <:col :let={s} field="current_schema_id">{s.current_schema_id}</:col>
-      <:col :let={s} field="clickhouse_table">{s.clickhouse_table}</:col>
-      <:col :let={s} field="partitioning">{s.partitioning}</:col>
-    </Cinder.collection>
+    <SootAdmin.Table.collection
+      id={@id}
+      query={@query}
+      actor={@actor}
+      page_size={@page_size}
+      columns={@columns}
+    />
     """
   end
 end

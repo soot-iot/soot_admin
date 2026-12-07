@@ -1,12 +1,9 @@
 defmodule SootAdmin.RenderTest do
   @moduledoc """
-  Render the public Phoenix function components and assert each
-  declared column in `column_specs/0` shows up in the output.
-
-  These are smoke tests: a typo in a slot attr, a silently dropped
-  column, or a Cinder upstream change that breaks the rendering path
-  would be caught here even though the suite does not stand up a
-  full LiveView socket.
+  Render the public Phoenix function components statically and assert
+  each column in `column_specs/0` shows up under its label. Data
+  loading, filtering and authorization are covered through a real
+  LiveView in `SootAdmin.GeneratedAdminLiveTest`.
   """
   use ExUnit.Case, async: true
 
@@ -46,14 +43,11 @@ defmodule SootAdmin.RenderTest do
   end
 
   defp assert_columns_rendered(html, specs) do
-    for {field, _opts} <- specs do
-      field_str = Atom.to_string(field)
-      humanized = field_str |> String.replace("_", " ") |> String.downcase()
-      lower_html = String.downcase(html)
+    for {field, opts} <- specs do
+      label = Keyword.fetch!(opts, :label)
 
-      assert lower_html =~ humanized,
-             "Expected a column header derived from field #{inspect(field)} " <>
-               "(looking for #{inspect(humanized)}) in rendered output, but it was missing."
+      assert html =~ label,
+             "Expected the #{inspect(label)} header for #{inspect(field)} in the rendered output."
     end
   end
 end

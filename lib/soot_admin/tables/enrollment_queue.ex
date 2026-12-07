@@ -20,15 +20,16 @@ defmodule SootAdmin.EnrollmentQueue do
   def resource, do: SootCore.device()
 
   @doc """
-  Column specifications. This list is the documented source of truth
-  for what columns `table/1` renders — keep the HEEx in sync.
+  Column specifications: `{field, opts}` with `:label`, and optionally
+  `:filter` (a Cinder filter type) and `:sort`. `table/1` renders
+  exactly these columns, in this order.
   """
   @spec column_specs() :: [{atom(), keyword()}]
   def column_specs do
     [
       {:serial, label: "Serial", filter: :text, sort: true},
       {:state, label: "State", filter: :select, sort: true},
-      {:tenant_id, label: "Tenant", filter: :text, sort: true},
+      {:tenant_id, label: "Tenant", filter: [type: :text, operator: :equals], sort: true},
       {:bootstrap_certificate_id, label: "Bootstrap cert"},
       {:inserted_at, label: "Created", sort: true}
     ]
@@ -72,17 +73,21 @@ defmodule SootAdmin.EnrollmentQueue do
   attr :id, :string, default: "soot-enrollment-queue"
   attr :page_size, :integer, default: 25
 
+  @doc "Phoenix component wrapping `Cinder.collection` with the enrollment queue columns."
   def table(assigns) do
-    assigns = assign(assigns, :query, assigns[:query] || query())
+    assigns =
+      assigns
+      |> assign(:query, assigns[:query] || query())
+      |> assign(:columns, column_specs())
 
     ~H"""
-    <Cinder.collection id={@id} query={@query} actor={@actor} page_size={@page_size}>
-      <:col :let={device} field="serial" filter={:text} sort>{device.serial}</:col>
-      <:col :let={device} field="state" filter={:select} sort>{device.state}</:col>
-      <:col :let={device} field="tenant_id" filter={:text} sort>{device.tenant_id}</:col>
-      <:col :let={device} field="bootstrap_certificate_id">{device.bootstrap_certificate_id}</:col>
-      <:col :let={device} field="inserted_at" sort>{device.inserted_at}</:col>
-    </Cinder.collection>
+    <SootAdmin.Table.collection
+      id={@id}
+      query={@query}
+      actor={@actor}
+      page_size={@page_size}
+      columns={@columns}
+    />
     """
   end
 end

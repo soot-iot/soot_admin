@@ -15,8 +15,9 @@ defmodule SootAdmin.CertificateTable do
   def resource, do: AshPki.certificate()
 
   @doc """
-  Column specifications. This list is the documented source of truth
-  for what columns `table/1` renders — keep the HEEx in sync.
+  Column specifications: `{field, opts}` with `:label`, and optionally
+  `:filter` (a Cinder filter type) and `:sort`. `table/1` renders
+  exactly these columns, in this order.
   """
   @spec column_specs() :: [{atom(), keyword()}]
   def column_specs do
@@ -111,22 +112,21 @@ defmodule SootAdmin.CertificateTable do
   attr :id, :string, default: "soot-certificate-table"
   attr :page_size, :integer, default: 25
 
+  @doc "Phoenix component wrapping `Cinder.collection` with the certificate columns."
   def table(assigns) do
     assigns =
       assigns
       |> assign(:query, assigns[:query] || query())
+      |> assign(:columns, column_specs())
 
     ~H"""
-    <Cinder.collection id={@id} query={@query} actor={@actor} page_size={@page_size}>
-      <:col :let={c} field="subject_dn" filter={:text} sort>{c.subject_dn}</:col>
-      <:col :let={c} field="status" filter={:select} sort>{c.status}</:col>
-      <:col :let={c} field="serial" filter={:text}>{c.serial}</:col>
-      <:col :let={c} field="fingerprint" filter={:text}>{c.fingerprint}</:col>
-      <:col :let={c} field="issuer_id">{c.issuer_id}</:col>
-      <:col :let={c} field="not_after" sort>{c.not_after}</:col>
-      <:col :let={c} field="revoked_at">{c.revoked_at}</:col>
-      <:col :let={c} field="revocation_reason" filter={:select}>{c.revocation_reason}</:col>
-    </Cinder.collection>
+    <SootAdmin.Table.collection
+      id={@id}
+      query={@query}
+      actor={@actor}
+      page_size={@page_size}
+      columns={@columns}
+    />
     """
   end
 end

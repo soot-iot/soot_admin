@@ -29,22 +29,18 @@ defmodule SootAdmin.DeviceTable do
   def resource, do: SootCore.device()
 
   @doc """
-  Column specifications. Each entry is `{field, opts}`; opts mirror
-  Cinder's column slot attrs (`filter:`, `sort:`, `label:`, `class:`).
-
-  This list is the documented source of truth for what columns the
-  `table/1` component is supposed to render. `table/1`'s HEEx must
-  declare a `<:col>` for every entry here; if you add or remove a
-  column here, update the HEEx in the same change.
+  Column specifications: `{field, opts}` with `:label`, and optionally
+  `:filter` (a Cinder filter type) and `:sort`. `table/1` renders
+  exactly these columns, in this order.
   """
   @spec column_specs() :: [{atom(), keyword()}]
   def column_specs do
     [
       {:serial, label: "Serial", filter: :text, sort: true},
       {:state, label: "State", filter: :select, sort: true},
-      {:tenant_id, label: "Tenant", filter: :text, sort: true},
+      {:tenant_id, label: "Tenant", filter: [type: :text, operator: :equals], sort: true},
       {:model, label: "Model", filter: :text, sort: true},
-      {:batch_id, label: "Batch", filter: :text},
+      {:batch_id, label: "Batch", filter: [type: :text, operator: :equals]},
       {:last_seen_at, label: "Last seen", sort: true},
       {:operational_certificate_id, label: "Operational cert"}
     ]
@@ -64,7 +60,7 @@ defmodule SootAdmin.DeviceTable do
     base
     |> apply_tenant(opts)
     |> apply_state(opts)
-    |> Ash.Query.sort(last_seen_at: :desc)
+    |> Ash.Query.sort(last_seen_at: :desc_nils_last)
   end
 
   defp apply_tenant(query, opts) do
@@ -114,25 +110,19 @@ defmodule SootAdmin.DeviceTable do
 
   @doc "Phoenix component wrapping `Cinder.collection` with the device columns."
   def table(assigns) do
-    assigns = assign(assigns, :query, assigns[:query] || query())
+    assigns =
+      assigns
+      |> assign(:query, assigns[:query] || query())
+      |> assign(:columns, column_specs())
 
     ~H"""
-    <Cinder.collection
+    <SootAdmin.Table.collection
       id={@id}
       query={@query}
       actor={@actor}
       page_size={@page_size}
-    >
-      <:col :let={device} field="serial" filter={:text} sort>{device.serial}</:col>
-      <:col :let={device} field="state" filter={:select} sort>{device.state}</:col>
-      <:col :let={device} field="tenant_id" filter={:text} sort>{device.tenant_id}</:col>
-      <:col :let={device} field="model" filter={:text} sort>{device.model}</:col>
-      <:col :let={device} field="batch_id" filter={:text}>{device.batch_id}</:col>
-      <:col :let={device} field="last_seen_at" sort>{device.last_seen_at}</:col>
-      <:col :let={device} field="operational_certificate_id">
-        {device.operational_certificate_id}
-      </:col>
-    </Cinder.collection>
+      columns={@columns}
+    />
     """
   end
 end

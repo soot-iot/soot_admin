@@ -39,6 +39,9 @@ the project adheres to semantic versioning.
   doing a substring match on a UUID column.
 - `mix soot_admin.install` skips modules that already exist, so a
   re-run no longer fails on the generated files.
+- `mix soot_admin.install` warns when `<Web>.LiveUserAuth` is missing
+  and no longer adds `:soot_admin` to the host's formatter
+  `import_deps` (the package exports no formatter config).
 - `mix sobelow` runs with `--config` so findings fail the build.
 - Migrate every `<Cinder.Table.table>` call to `<Cinder.collection>`
   ahead of cinder 1.0 dropping the `Cinder.Table.table` shim.

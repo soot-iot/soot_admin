@@ -165,6 +165,31 @@ defmodule Mix.Tasks.SootAdmin.InstallTest do
     end
   end
 
+  describe "LiveUserAuth check" do
+    test "warns when ash_authentication_phoenix has not been installed" do
+      igniter = Igniter.compose_task(setup_project(), "soot_admin.install", [])
+
+      assert Enum.any?(igniter.warnings, &(&1 =~ "TestWeb.LiveUserAuth was not found"))
+    end
+
+    test "is silent when LiveUserAuth exists" do
+      igniter =
+        setup_project()
+        |> Igniter.Project.Module.create_module(TestWeb.LiveUserAuth, """
+        def on_mount(_, _params, _session, socket), do: {:cont, socket}
+        """)
+        |> Igniter.compose_task("soot_admin.install", [])
+
+      refute Enum.any?(igniter.warnings, &(&1 =~ "LiveUserAuth was not found"))
+    end
+
+    test "does not add soot_admin to the host formatter (it exports nothing)" do
+      igniter = Igniter.compose_task(setup_project(), "soot_admin.install", [])
+
+      refute diff(igniter, only: ".formatter.exs") =~ "soot_admin"
+    end
+  end
+
   describe "running on a project without a router" do
     test "emits a warning rather than crashing" do
       igniter =

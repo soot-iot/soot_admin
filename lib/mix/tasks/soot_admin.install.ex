@@ -81,8 +81,8 @@ if Code.ensure_loaded?(Igniter) do
     @impl Igniter.Mix.Task
     def igniter(igniter) do
       igniter
-      |> Igniter.Project.Formatter.import_dep(:soot_admin)
       |> compose_cinder_install()
+      |> warn_without_live_user_auth()
       |> add_admin_routes()
       |> create_admin_layout()
       |> create_admin_nav()
@@ -107,6 +107,25 @@ if Code.ensure_loaded?(Igniter) do
         The admin tables may render unstyled until Tailwind is
         configured to scan `deps/cinder/**` and a default theme is
         set in config (`config :cinder, default_theme: "modern"`).
+        """)
+      end
+    end
+
+    # The generated router scope and LiveViews call
+    # `<Web>.LiveUserAuth`, which `ash_authentication_phoenix.install`
+    # creates. Without it the host app will not compile.
+    defp warn_without_live_user_auth(igniter) do
+      live_user_auth = Module.concat([Igniter.Libs.Phoenix.web_module(igniter), "LiveUserAuth"])
+      {exists?, igniter} = Igniter.Project.Module.module_exists(igniter, live_user_auth)
+
+      if exists? do
+        igniter
+      else
+        Igniter.add_warning(igniter, """
+        #{inspect(live_user_auth)} was not found. The generated admin
+        LiveViews use its `:live_user_required` hook, so run
+        `mix igniter.install ash_authentication_phoenix` (or
+        `mix soot.install`) before compiling.
         """)
       end
     end

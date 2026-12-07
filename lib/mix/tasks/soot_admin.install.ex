@@ -14,13 +14,25 @@ defmodule Mix.Tasks.SootAdmin.Install.Docs do
     #{short_doc()}
 
     Generates a `/admin` scope in the operator's router, an admin layout
-    component, and one LiveView per Soot resource domain wrapping the
-    Cinder components shipped by `soot_admin`. Composed by
-    `mix soot.install`; can also be run standalone.
+    and sidebar component, and one LiveView per tab: an overview
+    dashboard (`SootAdmin.Overview`) plus one page per Cinder table
+    shipped by `soot_admin`. Composed by `mix soot.install`; can also
+    be run standalone.
 
     The installer assumes `ash_authentication_phoenix.install` has
-    already been run (so `LiveUserAuth` and the `:browser` pipeline
-    plugs exist). If it hasn't, run `mix soot.install` instead.
+    already been run, so `<Web>.LiveUserAuth`, the `/sign-in` and
+    `/sign-out` routes and the `:browser` pipeline's
+    `load_from_session` plug exist. If it hasn't, run
+    `mix soot.install` instead.
+
+    Every page passes the signed-in user as the Ash actor. The Soot
+    resources only show rows to an actor with `role: :admin` (tenant
+    scoped resources also match on the actor's `tenant_id`), so the
+    user resource needs those two attributes; `mix soot.install` adds
+    them. A signed-in user without the role sees empty tables.
+
+    Re-running the installer leaves existing files and an existing
+    `/admin` scope untouched.
 
     See the `UI-SPEC.md` in the `soot` package for the full design.
 
@@ -32,9 +44,6 @@ defmodule Mix.Tasks.SootAdmin.Install.Docs do
 
     ## Options
 
-      * `--example` — same shape as the rest of the Soot installers;
-        currently a no-op for `soot_admin` since the LiveView stubs
-        already render usable defaults.
       * `--yes` — answer yes to dependency-fetching prompts.
     """
   end
@@ -63,9 +72,9 @@ if Code.ensure_loaded?(Igniter) do
         example: __MODULE__.Docs.example(),
         only: nil,
         composes: ["cinder.install"],
-        schema: [example: :boolean, yes: :boolean],
-        defaults: [example: false, yes: false],
-        aliases: [y: :yes, e: :example]
+        schema: [yes: :boolean],
+        defaults: [yes: false],
+        aliases: [y: :yes]
       }
     end
 
@@ -172,7 +181,7 @@ if Code.ensure_loaded?(Igniter) do
       module = Module.concat([web_module, "AdminLayouts"])
       nav = Module.concat([web_module, "AdminNav"])
 
-      Igniter.Project.Module.create_module(
+      create_web_module(
         igniter,
         module,
         """
@@ -188,12 +197,13 @@ if Code.ensure_loaded?(Igniter) do
         use Phoenix.Component
 
         attr :active, :atom, required: true
+        attr :current_user, :any, default: nil
         slot :inner_block, required: true
 
         def admin_layout(assigns) do
           ~H\"\"\"
           <div class="flex min-h-screen">
-            <#{inspect(nav)}.nav active={@active} />
+            <#{inspect(nav)}.nav active={@active} current_user={@current_user} />
             <main class="flex-1 p-6">
               {render_slot(@inner_block)}
             </main>
@@ -213,7 +223,7 @@ if Code.ensure_loaded?(Igniter) do
           ~s|    {#{inspect(id)}, "#{label}", "/admin#{path}"}|
         end)
 
-      Igniter.Project.Module.create_module(
+      create_web_module(
         igniter,
         module,
         """
@@ -227,20 +237,25 @@ if Code.ensure_loaded?(Igniter) do
         use Phoenix.Component
 
         attr :active, :atom, required: true
+        attr :current_user, :any, default: nil
 
         def nav(assigns) do
           assigns = assign(assigns, :pages, pages())
 
           ~H\"\"\"
-          <nav class="w-56 bg-gray-100 p-4">
+          <nav class="w-56 bg-gray-100 p-4 flex flex-col">
             <h1 class="font-bold mb-4">Soot Admin</h1>
-            <ul>
-              <li :for={ {id, label, href} <- @pages } class="mb-1">
-                <a href={href} class={if @active == id, do: "font-bold", else: ""}>
+            <ul class="flex-1">
+              <li :for={{id, label, href} <- @pages} class="mb-1">
+                <.link navigate={href} class={if @active == id, do: "font-bold", else: ""}>
                   {label}
-                </a>
+                </.link>
               </li>
             </ul>
+            <div :if={@current_user} class="text-sm">
+              <p :if={Map.get(@current_user, :email)}>{Map.get(@current_user, :email)}</p>
+              <.link href="/sign-out">Sign out</.link>
+            </div>
           </nav>
           \"\"\"
         end
@@ -279,16 +294,17 @@ if Code.ensure_loaded?(Igniter) do
 
       body = liveview_body(id)
 
-      Igniter.Project.Module.create_module(
+      create_web_module(
         igniter,
         module,
         """
         @moduledoc \"\"\"
         #{title} tab in the Soot admin UI.
 
-        Generated stub — operators can extend with their own filters,
-        actions, and supplementary panels. The framework does not
-        re-touch this file once generated.
+        Reads run as the signed-in user, so the Soot resource policies
+        decide what is shown. Operators can extend this with their own
+        filters, actions, and supplementary panels. The framework does
+        not re-touch this file once generated.
         \"\"\"
 
         use #{inspect(web_module)}, :live_view
@@ -298,12 +314,12 @@ if Code.ensure_loaded?(Igniter) do
         import #{inspect(layouts)}
 
         def mount(_params, _session, socket) do
-          {:ok, assign(socket, :page_title, #{inspect(title)})}
+          #{mount_body(id, title)}
         end
 
         def render(assigns) do
           ~H\"\"\"
-          <.admin_layout active={#{inspect(id)}}>
+          <.admin_layout active={#{inspect(id)}} current_user={@current_user}>
         #{body}
           </.admin_layout>
           \"\"\"
@@ -312,13 +328,37 @@ if Code.ensure_loaded?(Igniter) do
       )
     end
 
+    defp mount_body(:overview, title) do
+      """
+      {:ok,
+           socket
+           |> assign(:page_title, #{inspect(title)})
+           |> assign(:summary, SootAdmin.Overview.load(socket.assigns.current_user))}
+      """
+      |> String.trim()
+    end
+
+    defp mount_body(_id, title) do
+      "{:ok, assign(socket, :page_title, #{inspect(title)})}"
+    end
+
+    # Generated files are the operator's to edit, so an existing module
+    # is left alone (and `Igniter.create_new_file/3` would otherwise
+    # refuse the re-run). Igniter picks the file location from the
+    # module name and the project's `.igniter.exs`.
+    defp create_web_module(igniter, module, contents) do
+      {exists?, igniter} = Igniter.Project.Module.module_exists(igniter, module)
+
+      if exists? do
+        igniter
+      else
+        Igniter.Project.Module.create_module(igniter, module, contents)
+      end
+    end
+
     defp liveview_body(:overview) do
       ~s|    <h2 class="text-2xl mb-4">Overview</h2>
-        <p class="text-gray-600">
-          Replace this with your operator-specific dashboard. Aggregate
-          counts, recent ingest sessions, and links to the other tabs
-          are good starting points.
-        </p>|
+        <SootAdmin.Overview.dashboard summary={@summary} />|
     end
 
     defp liveview_body(:devices) do
@@ -346,18 +386,19 @@ if Code.ensure_loaded?(Igniter) do
       soot_admin installed.
 
       The admin LiveView surface is mounted at /admin. Sign in with an
-      ash_authentication user, then browse:
+      ash_authentication user whose `role` is `:admin` (the Soot
+      resource policies show nothing to anyone else), then browse:
 
-        /admin/             Overview (operator-customizable dashboard)
+        /admin/             Overview (fleet counts, recent ingest sessions)
         /admin/devices      Device table
         /admin/enrollment   Pending enrollment queue
         /admin/certificates Certificate table
         /admin/telemetry    Telemetry stream panel
         /admin/segments     Segment table
 
-      The generated layout, nav, and per-tab LiveViews live in your
-      <web>/components/ and <web>/live/admin/ directories. Edit them
-      freely — the installer will not re-touch them.
+      The generated modules are <Web>.AdminLayouts, <Web>.AdminNav and
+      one <Web>.Admin.*Live per tab. Edit them freely — the installer
+      will not re-touch them.
       """)
     end
   end
@@ -371,7 +412,7 @@ else
     def run(_argv) do
       Mix.shell().error("""
       The task `soot_admin.install` requires igniter. Add
-      `{:igniter, "~> 0.6"}` to your project deps and try again, or
+      `{:igniter, "~> 0.9"}` to your project deps and try again, or
       invoke via:
 
           mix igniter.install soot_admin

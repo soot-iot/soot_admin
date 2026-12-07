@@ -3,6 +3,11 @@ defmodule SootAdmin.Overview do
   Dashboard summary for the admin Overview tab: fleet counts plus the
   most recent ingest sessions.
 
+  An ingest session carries the `soot_core` device's id. The summary
+  also loads those devices (as the same actor) so the dashboard can show
+  each session's device serial; a device the actor cannot read, or that
+  no longer exists, is shown by its id.
+
   `load/2` runs every read with the given actor, so the upstream
   resource policies decide what is counted. A read the actor is not
   allowed to make yields `nil` for that figure (rendered as "—") rather
@@ -18,6 +23,8 @@ defmodule SootAdmin.Overview do
   """
 
   use Phoenix.Component
+
+  require Ash.Query
 
   alias SootAdmin.{
     CertificateTable,
@@ -38,7 +45,8 @@ defmodule SootAdmin.Overview do
           expiring_within_days: pos_integer(),
           streams: non_neg_integer() | nil,
           segments: non_neg_integer() | nil,
-          recent_ingest_sessions: [Ash.Resource.Record.t()] | nil
+          recent_ingest_sessions: [Ash.Resource.Record.t()] | nil,
+          device_serials: %{optional(Ash.UUID.t()) => String.t()}
         }
 
   @doc """
@@ -54,6 +62,8 @@ defmodule SootAdmin.Overview do
     days = Keyword.get(opts, :expiring_within_days, @expiring_days)
     limit = Keyword.get(opts, :recent_sessions, @recent_sessions)
 
+    sessions = recent_ingest_sessions(actor, limit)
+
     %{
       devices: count(DeviceTable.query(), actor),
       pending_enrollment: count(EnrollmentQueue.query(), actor),
@@ -62,7 +72,8 @@ defmodule SootAdmin.Overview do
       expiring_within_days: days,
       streams: count(TelemetryStreamPanel.query(), actor),
       segments: count(SegmentTable.query(), actor),
-      recent_ingest_sessions: recent_ingest_sessions(actor, limit)
+      recent_ingest_sessions: sessions,
+      device_serials: device_serials(sessions, actor)
     }
   end
 
@@ -81,6 +92,22 @@ defmodule SootAdmin.Overview do
     |> case do
       {:ok, sessions} -> sessions
       {:error, _} -> nil
+    end
+  end
+
+  # Serial by device id, for the devices the sessions name.
+  defp device_serials(sessions, actor) when sessions in [nil, []] or is_nil(actor), do: %{}
+
+  defp device_serials(sessions, actor) do
+    ids = sessions |> Enum.map(& &1.device_id) |> Enum.uniq()
+
+    SootCore.device()
+    |> Ash.Query.filter(id in ^ids)
+    |> Ash.Query.select([:id, :serial])
+    |> Ash.read(actor: actor)
+    |> case do
+      {:ok, devices} -> Map.new(devices, &{&1.id, &1.serial})
+      {:error, _} -> %{}
     end
   end
 
@@ -132,7 +159,9 @@ defmodule SootAdmin.Overview do
         <tbody>
           <tr :for={session <- @summary.recent_ingest_sessions}>
             <td class="pr-4">{session.stream_name}</td>
-            <td class="pr-4">{session.device_id}</td>
+            <td class="pr-4" title={session.device_id}>
+              {Map.get(@summary.device_serials, session.device_id, session.device_id)}
+            </td>
             <td class="pr-4">{session.last_batch_at}</td>
             <td class="pr-4">{session.batch_count}</td>
             <td class="pr-4">{session.byte_count}</td>

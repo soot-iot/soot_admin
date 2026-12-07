@@ -9,6 +9,7 @@ defmodule SootAdmin.SegmentChart do
       %{
         sql: "<SELECT … with merge expressions>",
         columns: [%{name: :bucket, type: :datetime}, ...],
+        status: :active,
         chart_meta: %{title: ..., x_axis: :bucket, y_axes: [...], series_for: [...]}
       }
 
@@ -18,6 +19,13 @@ defmodule SootAdmin.SegmentChart do
 
   Operators run the SQL through their ClickHouse client, then plot it
   with whatever chart component they prefer.
+
+  `status` is the segment's `SootSegments.SegmentRow` status. A
+  `:paused` segment still charts (its table has no rows for the time it
+  was paused, so label it); a `:retired` one is no longer queried and
+  `chart_spec/2` raises `ArgumentError`, as `SootSegments.Query.sql/2`
+  does, unless `:target` names the table to read. `status` is `nil` for
+  an unregistered segment read through `:target`.
 
   Deferred: a built-in renderer (likely Chart.js or ECharts via a
   separate `soot_admin_charts` shim) — out of scope for v0.1 since the
@@ -40,6 +48,7 @@ defmodule SootAdmin.SegmentChart do
   @spec chart_spec(module(), keyword()) :: %{
           sql: String.t(),
           columns: [map()],
+          status: :active | :paused | :retired | nil,
           chart_meta: %{
             title: String.t(),
             x_axis: atom(),
@@ -48,8 +57,7 @@ defmodule SootAdmin.SegmentChart do
           }
         }
   def chart_spec(segment_module, opts \\ []) do
-    sql = Query.sql(segment_module, opts)
-    %{columns: columns} = Query.cinder(segment_module, opts)
+    %{sql: sql, columns: columns, status: status} = Query.cinder(segment_module, opts)
 
     metrics =
       segment_module
@@ -59,6 +67,7 @@ defmodule SootAdmin.SegmentChart do
     %{
       sql: sql,
       columns: columns,
+      status: status,
       chart_meta: %{
         title: Keyword.get(opts, :title, default_title(segment_module)),
         x_axis: Keyword.get(opts, :x_axis, :bucket),

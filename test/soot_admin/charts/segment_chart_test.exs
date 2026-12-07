@@ -76,4 +76,31 @@ defmodule SootAdmin.SegmentChartTest do
 
     assert spec.sql =~ "FROM vibration_p95_v42_archive"
   end
+
+  describe "segment status" do
+    defp row!, do: SootSegments.SegmentRow.get_by_name!(:vibration_p95, authorize?: false)
+
+    test "an active segment reports :active" do
+      assert SegmentChart.chart_spec(VibrationP95Segment).status == :active
+    end
+
+    test "a paused segment still charts and says so" do
+      SootSegments.SegmentRow.pause!(row!(), authorize?: false)
+
+      spec = SegmentChart.chart_spec(VibrationP95Segment)
+      assert spec.status == :paused
+      assert spec.sql =~ "FROM segment_vibration_p95_v1"
+    end
+
+    test "a retired segment is refused unless a table is named" do
+      SootSegments.SegmentRow.retire!(row!(), authorize?: false)
+
+      assert_raise ArgumentError, ~r/is retired/, fn ->
+        SegmentChart.chart_spec(VibrationP95Segment)
+      end
+
+      spec = SegmentChart.chart_spec(VibrationP95Segment, target: "segment_vibration_p95_v1")
+      assert spec.status == :retired
+    end
+  end
 end

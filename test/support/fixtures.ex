@@ -26,7 +26,9 @@ defmodule SootAdmin.Test.Fixtures.VibrationP95Segment do
 
   segment do
     name :vibration_p95
-    source_stream(:vibration)
+    # By module: soot_segments checks the dimensions and metric columns
+    # against the stream's fields when this compiles.
+    source_stream(SootAdmin.Test.Fixtures.VibrationStream)
     granularity(:hour)
 
     dimensions do

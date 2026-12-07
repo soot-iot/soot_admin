@@ -21,6 +21,11 @@ defmodule SootAdmin do
   Validate that every column spec references an attribute that
   actually exists on the underlying Ash resource. Returns `:ok` or
   `{:error, [{field, reason}, …]}`.
+
+  Every `table/1` component runs this against the resource it is about
+  to render (the host's configured one) and raises `ArgumentError` when
+  a column is missing. Call it yourself to check a custom column list
+  against a resource.
   """
   @spec validate_columns(module(), [{atom() | String.t(), keyword()}]) ::
           :ok | {:error, [{atom() | String.t(), term()}]}

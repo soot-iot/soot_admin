@@ -13,6 +13,8 @@ defmodule SootAdmin.Table do
   attr :columns, :list, required: true
 
   def collection(assigns) do
+    verify_columns!(assigns.query, assigns.columns)
+
     ~H"""
     <Cinder.collection id={@id} query={@query} actor={@actor} page_size={@page_size}>
       <:col
@@ -28,4 +30,27 @@ defmodule SootAdmin.Table do
     </Cinder.collection>
     """
   end
+
+  # The resources are the host's (`config :soot_core, device: MyApp.Device`
+  # and friends). One that lacks a column would render an empty cell and
+  # fail later inside Cinder when the column is sorted or filtered; refuse
+  # it here, by name.
+  defp verify_columns!(query, columns) do
+    resource = resource_of(query)
+
+    case SootAdmin.validate_columns(resource, columns) do
+      :ok ->
+        :ok
+
+      {:error, unknown} ->
+        raise ArgumentError,
+              "#{inspect(resource)} has no attribute " <>
+                Enum.map_join(unknown, ", ", fn {field, _} -> inspect(field) end) <>
+                ", which this soot_admin table shows. The resource configured for the " <>
+                "table must carry the attributes of the Soot resource it replaces"
+    end
+  end
+
+  defp resource_of(%Ash.Query{resource: resource}), do: resource
+  defp resource_of(resource) when is_atom(resource), do: resource
 end

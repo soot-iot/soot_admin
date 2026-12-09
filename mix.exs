@@ -48,7 +48,7 @@ defmodule SootAdmin.MixProject do
   defp package do
     [
       licenses: ["MIT"],
-      files: ~w(lib .formatter.exs mix.exs README* LICENSE* CHANGELOG*),
+      files: ~w(lib priv/soot_admin.css .formatter.exs mix.exs README* LICENSE* CHANGELOG*),
       links: %{
         "GitHub" => @source_url,
         "Changelog" => "#{@source_url}/blob/main/CHANGELOG.md"
@@ -98,6 +98,9 @@ defmodule SootAdmin.MixProject do
       # (4.0.0 exists). Only ash_authentication 5.0.0-rc.19 and later
       # accept assent 0.4; move when 5.0 is released.
       {:ash_authentication, "~> 4.15 and >= 4.15.3"},
+      # Only read for its declarations (`SootAdmin.Shadow`): which shadow
+      # attributes and device commands the host's MQTT resources declare.
+      {:ash_mqtt, github: "soot-iot/ash_mqtt", branch: "main", optional: true},
       {:igniter, "~> 0.9", optional: true},
 
       # Dev / test

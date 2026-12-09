@@ -86,8 +86,8 @@ A bar 36 px high across the top carries the six tabs, the signed-in
 user and the sign-out link; everything below it is the page. A sidebar
 would take 14 rem off every table at every window size, which is the
 width a table of ids and timestamps needs most; six short tabs fit in
-one row down to a window about 700 px wide, below which the bar scrolls
-sideways. Pages were checked at 900, 1280 and 2560 px.
+one row, and in a window too narrow for them the bar scrolls sideways.
+Pages were looked at 900, 1280 and 2560 px wide, light and dark.
 
 ### Running the installer again
 
@@ -116,8 +116,10 @@ stylesheet) any styling of the components, until you take them. From
 the project's directory:
 
 ```sh
-mix deps.update soot_admin soot_telemetry soot_core ash_pki
-# with `mix soot.install`: mix deps.update soot  (it brings the others)
+# Name each one: a git dependency stays at its locked commit unless it
+# is named, also when `soot` itself is updated.
+mix deps.update soot soot_admin soot_telemetry soot_core ash_pki
+# (without `soot` in your mix.exs, leave it out)
 
 # the generated admin files; skip any you have edited and want to keep
 rm lib/<app>_web/admin_layouts.ex lib/<app>_web/admin_nav.ex
@@ -152,9 +154,15 @@ What to know:
   the server key and writes `priv/pki/.gitignore`. If keys were
   committed already, removing them from history is yours to do.
 
-Both paths (a project generated before the telemetry feed, and one
-generated from the version before this one) were run on real generated
-projects; see the CHANGELOG.
+These steps were run as written on two generated projects: one whose
+admin pages were generated before the telemetry feed existed (six
+pages that only render a table), and one generated from the version
+before this one. In both the installer reported no differing module
+afterwards, the router gained only the missing `live` routes,
+`app.css` only the import line, `mix compile --warnings-as-errors`
+passed and every page rendered. `mix format --check-formatted` still
+names the `install_soot` migration of such a project (it was written
+before the installer formatted it); `mix format` fixes that once.
 
 ### Who can see what
 

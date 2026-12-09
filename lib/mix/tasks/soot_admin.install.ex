@@ -518,9 +518,12 @@ if Code.ensure_loaded?(Igniter) do
         {:noreply, load(socket)}
       end
 
+      # The next refresh is scheduled once this one has been read, so a
+      # slow ClickHouse cannot queue refreshes up behind each other.
       def handle_info(:refresh, socket) do
+        socket = load(socket)
         Process.send_after(self(), :refresh, @refresh_ms)
-        {:noreply, load(socket)}
+        {:noreply, socket}
       end
 
       defp load(socket) do
@@ -558,9 +561,12 @@ if Code.ensure_loaded?(Igniter) do
         {:noreply, load(socket)}
       end
 
+      # The next refresh is scheduled once this one has been read, so a
+      # slow ClickHouse cannot queue refreshes up behind each other.
       def handle_info(:refresh, socket) do
+        socket = load(socket)
         Process.send_after(self(), :refresh, @refresh_ms)
-        {:noreply, load(socket)}
+        {:noreply, socket}
       end
 
       defp load(socket) do

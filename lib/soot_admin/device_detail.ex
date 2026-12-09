@@ -262,13 +262,13 @@ defmodule SootAdmin.DeviceDetail do
                 {Format.time(entry.certificate.revoked_at)} ({entry.certificate.revocation_reason})
               </span>
             </:col>
+            <:col :let={entry} label="Fingerprint">
+              <UI.id value={entry.certificate.fingerprint} width={:wide} />
+            </:col>
             <:col :let={entry} label="Subject">
               <span class="soot-clip" title={entry.certificate.subject_dn}>
                 {entry.certificate.subject_dn}
               </span>
-            </:col>
-            <:col :let={entry} label="Fingerprint">
-              <UI.id value={entry.certificate.fingerprint} width={:wide} />
             </:col>
             <:col :let={entry} label="" class="soot-actions">
               <Actions.button
@@ -296,7 +296,7 @@ defmodule SootAdmin.DeviceDetail do
           >
             <:col :let={session} label="Stream">{session.stream_name}</:col>
             <:col :let={session} label="Last batch">
-              <UI.time value={session.last_batch_at} now={@now} />
+              <UI.time value={session.last_batch_at} now={@now} brief />
             </:col>
             <:col :let={session} label="Batches" class="soot-num">
               {Format.count(session.batch_count)}
@@ -304,7 +304,7 @@ defmodule SootAdmin.DeviceDetail do
             <:col :let={session} label="Bytes" class="soot-num">
               {Format.bytes(session.byte_count)}
             </:col>
-            <:col :let={session} label="Sequence high water" class="soot-num">
+            <:col :let={session} label="Seq. high" class="soot-num">
               {Format.value(Map.get(session, :sequence_high_water))}
             </:col>
           </UI.data_table>

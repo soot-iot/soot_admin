@@ -69,7 +69,7 @@
   "sobelow": {:hex, :sobelow, "0.19.0", "4cb8f53e56c59db25bc0453e97b8efb174bd14d4cbf0e0a324f3d4a5a8125df7", [:mix], [{:jason, "~> 1.0", [hex: :jason, repo: "hexpm", optional: false]}], "hexpm", "8d99af19f261075b790a356c41ac95a3c9bf6b0daf8f31babdb2114cb72275e5"},
   "soot_core": {:git, "https://github.com/soot-iot/soot_core.git", "802b73a7c759270da47e76d3b2c1dadb19c22488", [branch: "main"]},
   "soot_segments": {:git, "https://github.com/soot-iot/soot_segments.git", "a7a3381dc074b53e7c11f70fba27c2e86d04c5ca", [branch: "main"]},
-  "soot_telemetry": {:git, "https://github.com/soot-iot/soot_telemetry.git", "74c6df58ad6b0e179ce3c6f5ef6fd4ce12421d47", [branch: "main"]},
+  "soot_telemetry": {:git, "https://github.com/soot-iot/soot_telemetry.git", "5aea68fd27d9efcf4a6c9645d4d5093d3fc00c17", [branch: "main"]},
   "sourceror": {:hex, :sourceror, "1.13.0", "96bec2d8e5b183979fb70bd4d461b69db47fdc90871da599fababe76f7dae493", [:mix], [], "hexpm", "d72dd66dd2b82cc8e818b54ba0ab2ef0314c83ffcf231b1ad2ade00fa2ee3375"},
   "spark": {:hex, :spark, "2.7.12", "f5a590f60f0575a9caeb7813c0233ab92bb3f3110ee53d87943ff4c71f9ce140", [:mix], [{:igniter, ">= 0.3.64 and < 1.0.0-0", [hex: :igniter, repo: "hexpm", optional: true]}, {:jason, "~> 1.4", [hex: :jason, repo: "hexpm", optional: true]}, {:sourceror, "~> 1.2", [hex: :sourceror, repo: "hexpm", optional: true]}], "hexpm", "f0a7f7965ed7b88793f3d5c5eee8ac324ef3367bdff4acad9ea3c3f47b5e9fc8"},
   "spitfire": {:hex, :spitfire, "0.4.3", "83aa224f713966769644772a814a67b26df518d25059b3855c23a2f7b531937a", [:mix], [], "hexpm", "4f771bbdf00fe6eda6e2a7e488c42ead48142fea697349510a41fabb41376632"},

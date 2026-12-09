@@ -173,16 +173,21 @@ defmodule SootAdmin.UI do
   attr :id, :string, default: nil
   attr :now, :any, default: nil, doc: "When given, the age relative to it follows the time."
 
+  attr :brief, :boolean,
+    default: false,
+    doc: "With `now`: the time of day and the age only, for a narrow column."
+
   @doc """
   A timestamp as `2026-04-27 12:30:05` in UTC (the page says so once),
-  with the full value as its title.
+  with the full value as its title. `brief` leaves the date to the
+  title: `12:30:05 2m ago`.
   """
   def time(%{value: nil} = assigns), do: ~H(<span class="soot-muted">—</span>)
 
   def time(assigns) do
     ~H"""
     <time id={@id} datetime={Format.value(@value)} title={Format.value(@value) <> " UTC"}>
-      {Format.time(@value)}
+      {if @brief and @now, do: String.slice(Format.time(@value), 11, 8), else: Format.time(@value)}
       <span :if={@now} class="soot-muted">{Format.age(@value, @now)}</span>
     </time>
     """

@@ -410,7 +410,7 @@ defmodule SootAdmin.SegmentChart do
         {:error, "unexpected result: " <> inspect(other)}
 
       {:error, %DBConnection.ConnectionError{message: message}} ->
-        {:error, "no connection to ClickHouse: " <> hd(String.split(message, ~r/\.\s/, parts: 2))}
+        {:error, "no connection to ClickHouse: " <> first_sentence(message)}
 
       {:error, %{__exception__: true} = error} ->
         {:error, Exception.message(error)}
@@ -423,6 +423,15 @@ defmodule SootAdmin.SegmentChart do
   catch
     :exit, {:noproc, _} -> {:error, "the ClickHouse connection pool is not running"}
     :exit, reason -> {:error, "query exited: " <> inspect(reason)}
+  end
+
+  # Without the pool supervisor's name DBConnection puts in front, and
+  # without its paragraph of pool-tuning advice.
+  defp first_sentence(message) do
+    message
+    |> String.replace(~r/^\[[^\]]*\]\s*/, "")
+    |> String.split(~r/\.\s/, parts: 2)
+    |> hd()
   end
 
   # ─── component ─────────────────────────────────────────────────────────

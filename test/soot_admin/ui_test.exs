@@ -44,6 +44,12 @@ defmodule SootAdmin.UITest do
     assert html =~ ~s|title="2026-04-27T11:58:30.123Z UTC"|
     assert html =~ "1m ago"
 
+    brief =
+      render_component(&UI.time/1, %{value: ~U[2026-04-27 11:58:30Z], now: @now, brief: true})
+
+    assert brief =~ ~r/>\s*11:58:30\s*<span/
+    assert brief =~ ~s|title="2026-04-27T11:58:30Z UTC"|
+
     refute render_component(&UI.time/1, %{value: ~U[2026-04-27 11:58:30Z]}) =~ "ago"
     assert render_component(&UI.time/1, %{value: nil}) =~ "—"
   end

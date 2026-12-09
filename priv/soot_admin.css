@@ -198,6 +198,12 @@
   min-height: 0;
 }
 
+/* a message where the table would be does not stretch */
+.soot-fill > .soot-note:last-child,
+.soot-fill > .soot-empty:last-child {
+  flex: none;
+}
+
 .soot-fill > .soot-table-wrap:last-child,
 .soot-fill > :last-child > .soot-cinder > .soot-table-wrap,
 .soot-fill > .soot-cinder > .soot-table-wrap {

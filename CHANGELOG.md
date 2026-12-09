@@ -6,6 +6,51 @@ the project adheres to semantic versioning.
 
 ## [Unreleased]
 
+### Added — see the data, act on it
+- `SootAdmin.TelemetryFeed`: `load/2` and `feed/1`. Per registered
+  stream: the row count, the time of the newest row and the latest rows
+  (default 50) read from ClickHouse through
+  `SootTelemetry.ClickHouse.Reader`, as the actor and therefore only of
+  the actor's tenant. Columns come from the stream's schema; devices are
+  shown by serial; optional device filter. A ClickHouse failure is
+  rendered per stream.
+- `SootAdmin.DeviceDetail`: `load/3` and `detail/1`. One device with
+  its attributes, state, bootstrap and operational certificates, recent
+  ingest sessions and latest telemetry rows.
+- `SootAdmin.Actions`: runs `quarantine`, `unquarantine`, `retire` on a
+  device, `revoke` (with a reason) on a certificate and `pause`,
+  `resume` on a stream, as the actor; `button/1`, `confirmation/1`
+  (confirm step for retire and revoke), `flash/1`, `handle_event/4`,
+  `run/2`.
+- `DeviceTable.table` / `EnrollmentQueue.table` take `detail_path`
+  (serial links to the device page); `CertificateTable.table` takes
+  `actions` (Revoke per active certificate); `Overview.dashboard` takes
+  `device_path`.
+- `SootAdmin.Devices`: `serials/2` and `options/2`.
+
+### Changed — installer
+- Generates `Admin.DeviceLive` at `/admin/devices/:id`. `TelemetryLive`
+  renders the telemetry feed (it used to list the stream rows only) with
+  a device filter in the URL (`?device=<id>`); it and `DeviceLive`
+  refresh every five seconds. `CertificatesLive`, `TelemetryLive` and
+  `DeviceLive` handle the `soot_admin:` action events. Device serials
+  link to the device page from the device table, the enrollment queue,
+  the overview and the telemetry rows.
+- Run on a project that already has the `/admin` scope, it adds the
+  `live` routes that are missing from the scope (it used to skip the
+  router entirely), creates the page modules that do not exist, and
+  prints a notice for every existing module that differs from the
+  current template (it used to skip those silently).
+
+### Upgrading a generated project
+`mix deps.update soot_admin soot_telemetry`, then
+`mix soot_admin.install`: this adds `Admin.DeviceLive` and its route.
+The existing pages are yours and stay as they are; the installer lists
+the ones that differ. To get the new telemetry page, the device links
+and the controls, delete
+`lib/<app>_web/admin/{overview,devices,enrollment,certificates,telemetry}_live.ex`
+and run `mix soot_admin.install` once more.
+
 ### Documentation
 - The moduledocs of every table, the telemetry panel and the overview
   named the libraries' ETS-backed defaults (`SootTelemetry.StreamRow`,

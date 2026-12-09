@@ -117,6 +117,13 @@ defmodule SootAdmin.CertificateTable do
   attr :id, :string, default: "soot-certificate-table"
   attr :page_size, :integer, default: 25
 
+  attr :actions, :boolean,
+    default: false,
+    doc: """
+    Show a Revoke button (`SootAdmin.Actions`) on each active
+    certificate. The LiveView has to handle its `soot_admin:` events.
+    """
+
   @doc "Phoenix component wrapping `Cinder.collection` with the certificate columns."
   def table(assigns) do
     assigns =
@@ -131,6 +138,19 @@ defmodule SootAdmin.CertificateTable do
       actor={@actor}
       page_size={@page_size}
       columns={@columns}
+      row_action={@actions && (&revoke_button/1)}
+    />
+    """
+  end
+
+  defp revoke_button(assigns) do
+    ~H"""
+    <SootAdmin.Actions.button
+      :if={@record.status == :active}
+      kind="certificate"
+      action="revoke"
+      id={@record.id}
+      name={@record.subject_dn}
     />
     """
   end

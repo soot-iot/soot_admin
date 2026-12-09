@@ -11,6 +11,7 @@ defmodule SootAdmin.Test.Seeds do
     SootCore.Device,
     AshPki.Certificate,
     SootTelemetry.StreamRow,
+    SootTelemetry.Schema,
     SootTelemetry.IngestSession,
     SootSegments.SegmentRow,
     User

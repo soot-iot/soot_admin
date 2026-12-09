@@ -31,10 +31,9 @@ defmodule SootAdmin.Overview do
 
   use Phoenix.Component
 
-  require Ash.Query
-
   alias SootAdmin.{
     CertificateTable,
+    Devices,
     DeviceTable,
     EnrollmentQueue,
     SegmentTable,
@@ -103,23 +102,17 @@ defmodule SootAdmin.Overview do
   end
 
   # Serial by device id, for the devices the sessions name.
-  defp device_serials(sessions, actor) when sessions in [nil, []] or is_nil(actor), do: %{}
+  defp device_serials(nil, _actor), do: %{}
 
-  defp device_serials(sessions, actor) do
-    ids = sessions |> Enum.map(& &1.device_id) |> Enum.uniq()
-
-    SootCore.device()
-    |> Ash.Query.filter(id in ^ids)
-    |> Ash.Query.select([:id, :serial])
-    |> Ash.read(actor: actor)
-    |> case do
-      {:ok, devices} -> Map.new(devices, &{&1.id, &1.serial})
-      {:error, _} -> %{}
-    end
-  end
+  defp device_serials(sessions, actor),
+    do: Devices.serials(Enum.map(sessions, & &1.device_id), actor)
 
   attr :summary, :map, required: true, doc: "The map returned by `load/2`."
   attr :id, :string, default: "soot-overview"
+
+  attr :device_path, :string,
+    default: nil,
+    doc: "Path prefix of the device page; a session's device links to `<device_path>/<id>`."
 
   @doc "Render the summary returned by `load/2`."
   def dashboard(assigns) do
@@ -167,7 +160,15 @@ defmodule SootAdmin.Overview do
           <tr :for={session <- @summary.recent_ingest_sessions}>
             <td class="pr-4">{session.stream_name}</td>
             <td class="pr-4" title={session.device_id}>
-              {Map.get(@summary.device_serials, session.device_id, session.device_id)}
+              <.link
+                :if={@device_path && @summary.device_serials[session.device_id]}
+                navigate={"#{@device_path}/#{session.device_id}"}
+              >
+                {@summary.device_serials[session.device_id]}
+              </.link>
+              <span :if={!(@device_path && @summary.device_serials[session.device_id])}>
+                {Map.get(@summary.device_serials, session.device_id, session.device_id)}
+              </span>
             </td>
             <td class="pr-4">{session.last_batch_at}</td>
             <td class="pr-4">{session.batch_count}</td>

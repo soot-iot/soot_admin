@@ -14,10 +14,10 @@ defmodule Mix.Tasks.SootAdmin.Install.Docs do
     #{short_doc()}
 
     Generates a `/admin` scope in the operator's router, an admin layout
-    and sidebar component, and one LiveView per tab: an overview
-    dashboard (`SootAdmin.Overview`) plus one page per Cinder table
-    shipped by `soot_admin`. Composed by `mix soot.install`; can also
-    be run standalone.
+    and sidebar component, and the LiveViews: an overview dashboard, a
+    page per table shipped by `soot_admin`, a telemetry page showing the
+    rows arriving in ClickHouse, and a page per device. Composed by
+    `mix soot.install`; can also be run standalone.
 
     The installer assumes `ash_authentication_phoenix.install` has
     already been run, so `<Web>.LiveUserAuth`, the `/sign-in` and
@@ -25,18 +25,30 @@ defmodule Mix.Tasks.SootAdmin.Install.Docs do
     `load_from_session` plug exist. If it hasn't, run
     `mix soot.install` instead.
 
-    Every page passes the signed-in user as the Ash actor. The Soot
-    resources only show rows to an actor with `role: :admin` (tenant
-    scoped resources also match on the actor's `tenant_id`), so the
-    user resource needs those two attributes; `mix soot.install` adds
-    them. A signed-in user without the role sees empty tables.
+    Every page passes the signed-in user as the Ash actor, for reads
+    and for the controls (quarantine, unquarantine and retire a device,
+    revoke a certificate, pause and resume a stream). The Soot
+    resources only answer an actor with `role: :admin` (tenant scoped
+    resources also match on the actor's `tenant_id`), so the user
+    resource needs those two attributes; `mix soot.install` adds them.
+    A signed-in user without the role sees no rows and is refused every
+    action.
 
-    Re-running the installer leaves existing files and an existing
-    `/admin` scope untouched.
+    ## Running it again
 
-    The pages are read-only: they list and filter, and have no controls
-    that change a resource. [UI-SPEC](https://github.com/soot-iot/soot/blob/main/docs/UI-SPEC.md)
-    in the `soot` repository describes the wider operator console this is the read side of.
+    The generated files are the operator's, so a module that already
+    exists is never rewritten. Running the installer again:
+
+      * creates the page modules that do not exist yet;
+      * adds the `live` routes that are missing from the existing
+        `/admin` scope (the block of
+        `ash_authentication_live_session :soot_admin`);
+      * names every existing module that differs from what this version
+        would generate. To take the current version of one, delete its
+        file and run the installer again.
+
+    [UI-SPEC](https://github.com/soot-iot/soot/blob/main/docs/UI-SPEC.md)
+    in the `soot` repository describes the wider operator console.
 
     ## Example
 
@@ -58,13 +70,42 @@ if Code.ensure_loaded?(Igniter) do
 
     use Igniter.Mix.Task
 
+    # `nav: false` pages are reached from another page, not the sidebar;
+    # `active` is the sidebar entry they light up.
     @admin_pages [
-      {:overview, "Overview", "/", "OverviewLive"},
-      {:devices, "Devices", "/devices", "DevicesLive"},
-      {:enrollment, "Enrollment", "/enrollment", "EnrollmentLive"},
-      {:certificates, "Certificates", "/certificates", "CertificatesLive"},
-      {:telemetry, "Telemetry", "/telemetry", "TelemetryLive"},
-      {:segments, "Segments", "/segments", "SegmentsLive"}
+      %{id: :overview, title: "Overview", path: "/", module: "OverviewLive", nav: true},
+      %{id: :devices, title: "Devices", path: "/devices", module: "DevicesLive", nav: true},
+      %{
+        id: :device,
+        title: "Device",
+        path: "/devices/:id",
+        module: "DeviceLive",
+        nav: false,
+        active: :devices,
+        live_action: :show
+      },
+      %{
+        id: :enrollment,
+        title: "Enrollment",
+        path: "/enrollment",
+        module: "EnrollmentLive",
+        nav: true
+      },
+      %{
+        id: :certificates,
+        title: "Certificates",
+        path: "/certificates",
+        module: "CertificatesLive",
+        nav: true
+      },
+      %{
+        id: :telemetry,
+        title: "Telemetry",
+        path: "/telemetry",
+        module: "TelemetryLive",
+        nav: true
+      },
+      %{id: :segments, title: "Segments", path: "/segments", module: "SegmentsLive", nav: true}
     ]
 
     @impl Igniter.Mix.Task
@@ -148,21 +189,22 @@ if Code.ensure_loaded?(Igniter) do
           """)
 
         admin_scope_present?(igniter, router) ->
-          igniter
+          add_missing_routes(igniter, router)
 
         true ->
           mount_admin_scope(igniter, router)
       end
     end
 
+    defp live_route(%{path: path, module: mod} = page) do
+      "live #{inspect(path)}, Admin.#{mod}, #{inspect(Map.get(page, :live_action, :index))}"
+    end
+
     defp mount_admin_scope(igniter, router) do
       web_module = Igniter.Libs.Phoenix.web_module(igniter)
       live_user_auth = Module.concat([web_module, "LiveUserAuth"])
 
-      live_routes =
-        Enum.map_join(@admin_pages, "\n", fn {_id, _label, path, mod} ->
-          ~s|      live #{inspect(path)}, Admin.#{mod}, :index|
-        end)
+      live_routes = Enum.map_join(@admin_pages, "\n", &("      " <> live_route(&1)))
 
       scope_body = """
       pipe_through :browser
@@ -182,19 +224,57 @@ if Code.ensure_loaded?(Igniter) do
       )
     end
 
+    # An /admin scope from an earlier run of the installer: the session
+    # block is the operator's, so nothing in it is rewritten, but a
+    # page this version generates needs its route. Each route whose
+    # path is not in the block yet is appended to it.
+    defp add_missing_routes(igniter, router) do
+      Igniter.Project.Module.find_and_update_module!(igniter, router, fn zipper ->
+        with {:ok, session} <- move_to_admin_session(zipper),
+             {:ok, block} <- Igniter.Code.Common.move_to_do_block(session) do
+          {:ok, Enum.reduce(@admin_pages, block, &add_route_unless_present/2)}
+        else
+          _ -> {:ok, zipper}
+        end
+      end)
+    end
+
+    defp add_route_unless_present(page, block) do
+      # `block` is the first expression of the session's do block (or
+      # the block itself); search the whole block from its top.
+      top = Sourceror.Zipper.top(Sourceror.Zipper.subtree(block_of(block)))
+
+      case Igniter.Code.Common.move_to(top, fn z ->
+             Igniter.Code.Function.function_call?(z, :live, [2, 3, 4]) and
+               Igniter.Code.Function.argument_equals?(z, 0, page.path)
+           end) do
+        {:ok, _} -> block
+        :error -> Igniter.Code.Common.add_code(block, live_route(page))
+      end
+    end
+
+    # The zipper positioned on the whole do-block body, wherever
+    # `move_to_do_block/1` and `add_code/2` left it.
+    defp block_of(zipper) do
+      case Sourceror.Zipper.up(zipper) do
+        %{node: {:__block__, _, _}} = parent -> parent
+        _ -> zipper
+      end
+    end
+
+    defp move_to_admin_session(zipper) do
+      Igniter.Code.Common.move_to(zipper, fn z ->
+        Igniter.Code.Function.function_call?(z, :ash_authentication_live_session, [2, 3]) and
+          Igniter.Code.Function.argument_equals?(z, 0, :soot_admin)
+      end)
+    end
+
     # The /admin scope is uniquely identifiable by the
     # `ash_authentication_live_session :soot_admin` call inside it.
     # Detect that to make the installer idempotent.
     defp admin_scope_present?(igniter, router) do
       {_, _source, zipper} = Igniter.Project.Module.find_module!(igniter, router)
-
-      case Igniter.Code.Common.move_to(zipper, fn z ->
-             Igniter.Code.Function.function_call?(z, :ash_authentication_live_session, [2, 3]) and
-               Igniter.Code.Function.argument_equals?(z, 0, :soot_admin)
-           end) do
-        {:ok, _} -> true
-        :error -> false
-      end
+      match?({:ok, _}, move_to_admin_session(zipper))
     end
 
     defp create_admin_layout(igniter) do
@@ -240,7 +320,9 @@ if Code.ensure_loaded?(Igniter) do
       module = Module.concat([web_module, "AdminNav"])
 
       pages_literal =
-        Enum.map_join(@admin_pages, ",\n", fn {id, label, path, _mod} ->
+        @admin_pages
+        |> Enum.filter(& &1.nav)
+        |> Enum.map_join(",\n", fn %{id: id, title: label, path: path} ->
           ~s|    {#{inspect(id)}, "#{label}", "/admin#{path}"}|
         end)
 
@@ -296,111 +378,303 @@ if Code.ensure_loaded?(Igniter) do
 
     defp create_admin_liveviews(igniter) do
       web_module = Igniter.Libs.Phoenix.web_module(igniter)
-      layouts = Module.concat([web_module, "AdminLayouts"])
-      live_user_auth = Module.concat([web_module, "LiveUserAuth"])
 
       Enum.reduce(@admin_pages, igniter, fn page, igniter ->
-        create_admin_liveview(igniter, page, web_module, layouts, live_user_auth)
+        module = Module.concat([web_module, "Admin", page.module])
+        create_web_module(igniter, module, liveview(page, web_module))
       end)
     end
 
-    defp create_admin_liveview(
-           igniter,
-           {id, title, _path, mod},
-           web_module,
-           layouts,
-           live_user_auth
-         ) do
-      module = Module.concat([web_module, "Admin", mod])
+    # The whole body of a page module.
+    defp liveview(page, web_module) do
+      layouts = Module.concat([web_module, "AdminLayouts"])
+      live_user_auth = Module.concat([web_module, "LiveUserAuth"])
 
-      body = liveview_body(id)
+      """
+      @moduledoc \"\"\"
+      #{moduledoc(page.id)}
 
-      create_web_module(
-        igniter,
-        module,
-        """
-        @moduledoc \"\"\"
-        #{title} tab in the Soot admin UI.
+      Everything runs as the signed-in user, so the Soot resource
+      policies decide what is shown and what may be changed. The page
+      is yours to extend; the installer does not re-touch this file
+      once generated.
+      \"\"\"
 
-        Reads run as the signed-in user, so the Soot resource policies
-        decide what is shown. The page is read-only as generated; it is
-        yours to extend with filters, panels, or controls that call the
-        resource actions with `actor: @current_user`. The installer does
-        not re-touch this file once generated.
+      use #{inspect(web_module)}, :live_view
+
+      on_mount {#{inspect(live_user_auth)}, :live_user_required}
+
+      import #{inspect(layouts)}
+
+      #{String.trim(callbacks(page.id, page.title))}
+
+      def render(assigns) do
+        ~H\"\"\"
+        <.admin_layout active={#{inspect(Map.get(page, :active, page.id))}} current_user={@current_user}>
+      #{String.trim_trailing(body(page.id))}
+        </.admin_layout>
         \"\"\"
-
-        use #{inspect(web_module)}, :live_view
-
-        on_mount {#{inspect(live_user_auth)}, :live_user_required}
-
-        import #{inspect(layouts)}
-
-        def mount(_params, _session, socket) do
-          #{mount_body(id, title)}
-        end
-
-        def render(assigns) do
-          ~H\"\"\"
-          <.admin_layout active={#{inspect(id)}} current_user={@current_user}>
-        #{body}
-          </.admin_layout>
-          \"\"\"
-        end
-        """
-      )
+      end
+      """
     end
 
-    defp mount_body(:overview, title) do
+    defp moduledoc(:overview),
+      do: "Overview tab in the Soot admin UI: fleet counts and recent uploads."
+
+    defp moduledoc(:devices),
+      do: "Devices tab in the Soot admin UI. A serial links to the device's page."
+
+    defp moduledoc(:device) do
       """
-      {:ok,
-           socket
-           |> assign(:page_title, #{inspect(title)})
-           |> assign(:summary, SootAdmin.Overview.load(socket.assigns.current_user))}
+      One device in the Soot admin UI: attributes and state, certificates,
+      ingest sessions and latest telemetry rows, refreshed every few
+      seconds, with the controls to quarantine, unquarantine and retire
+      the device and to revoke a certificate (`SootAdmin.Actions`).
       """
       |> String.trim()
     end
 
-    defp mount_body(_id, title) do
-      "{:ok, assign(socket, :page_title, #{inspect(title)})}"
+    defp moduledoc(:enrollment),
+      do: "Enrollment tab in the Soot admin UI: devices that have not enrolled yet."
+
+    defp moduledoc(:certificates),
+      do: "Certificates tab in the Soot admin UI, with Revoke on each active certificate."
+
+    defp moduledoc(:telemetry) do
+      """
+      Telemetry tab in the Soot admin UI: per stream, the row count, the
+      newest row and the latest rows from ClickHouse, refreshed every few
+      seconds and filterable by device (`?device=<id>`), with Pause and
+      Resume on each stream.
+      """
+      |> String.trim()
+    end
+
+    defp moduledoc(:segments), do: "Segments tab in the Soot admin UI."
+
+    defp callbacks(:overview, title) do
+      """
+      def mount(_params, _session, socket) do
+        {:ok,
+         socket
+         |> assign(:page_title, #{inspect(title)})
+         |> assign(:summary, SootAdmin.Overview.load(socket.assigns.current_user))}
+      end
+      """
+    end
+
+    defp callbacks(:certificates, title) do
+      """
+      def mount(_params, _session, socket) do
+        {:ok, socket |> assign(:page_title, #{inspect(title)}) |> SootAdmin.Actions.init()}
+      end
+
+      def handle_event("soot_admin:" <> _ = event, params, socket) do
+        socket =
+          SootAdmin.Actions.handle_event(socket, event, params,
+            actor: socket.assigns.current_user
+          )
+
+        # The table loads its own rows; have it load them again once an
+        # action ran.
+        if event == "soot_admin:run" do
+          {:noreply, Cinder.refresh_table(socket, "soot-certificate-table")}
+        else
+          {:noreply, socket}
+        end
+      end
+      """
+    end
+
+    defp callbacks(:telemetry, title) do
+      """
+      @refresh_ms 5_000
+
+      def mount(_params, _session, socket) do
+        if connected?(socket), do: Process.send_after(self(), :refresh, @refresh_ms)
+
+        {:ok,
+         socket
+         |> assign(:page_title, #{inspect(title)})
+         |> assign(:device_id, nil)
+         |> SootAdmin.Actions.init()}
+      end
+
+      def handle_params(params, _uri, socket) do
+        {:noreply, socket |> assign(:device_id, params["device"]) |> load()}
+      end
+
+      def handle_event("filter", %{"device" => device}, socket) do
+        query = if device == "", do: "", else: "?" <> URI.encode_query(device: device)
+        {:noreply, push_patch(socket, to: "/admin/telemetry" <> query)}
+      end
+
+      def handle_event("soot_admin:" <> _ = event, params, socket) do
+        socket =
+          SootAdmin.Actions.handle_event(socket, event, params,
+            actor: socket.assigns.current_user
+          )
+
+        {:noreply, load(socket)}
+      end
+
+      def handle_info(:refresh, socket) do
+        Process.send_after(self(), :refresh, @refresh_ms)
+        {:noreply, load(socket)}
+      end
+
+      defp load(socket) do
+        feed =
+          SootAdmin.TelemetryFeed.load(socket.assigns.current_user,
+            device_id: socket.assigns.device_id
+          )
+
+        assign(socket, :feed, feed)
+      end
+      """
+    end
+
+    defp callbacks(:device, title) do
+      """
+      @refresh_ms 5_000
+
+      def mount(%{"id" => id}, _session, socket) do
+        if connected?(socket), do: Process.send_after(self(), :refresh, @refresh_ms)
+
+        {:ok,
+         socket
+         |> assign(:page_title, #{inspect(title)})
+         |> assign(:device_id, id)
+         |> SootAdmin.Actions.init()
+         |> load()}
+      end
+
+      def handle_event("soot_admin:" <> _ = event, params, socket) do
+        socket =
+          SootAdmin.Actions.handle_event(socket, event, params,
+            actor: socket.assigns.current_user
+          )
+
+        {:noreply, load(socket)}
+      end
+
+      def handle_info(:refresh, socket) do
+        Process.send_after(self(), :refresh, @refresh_ms)
+        {:noreply, load(socket)}
+      end
+
+      defp load(socket) do
+        detail = SootAdmin.DeviceDetail.load(socket.assigns.current_user, socket.assigns.device_id)
+        assign(socket, :detail, detail)
+      end
+      """
+    end
+
+    defp callbacks(_id, title) do
+      """
+      def mount(_params, _session, socket) do
+        {:ok, assign(socket, :page_title, #{inspect(title)})}
+      end
+      """
     end
 
     # Generated files are the operator's to edit, so an existing module
     # is left alone (and `Igniter.create_new_file/3` would otherwise
-    # refuse the re-run). Igniter picks the file location from the
-    # module name and the project's `.igniter.exs`.
+    # refuse the re-run). One that differs from what this version would
+    # write is named in a notice: it was edited, or it comes from an
+    # older soot_admin and lacks what the current pages have. Igniter
+    # picks the file location from the module name and the project's
+    # `.igniter.exs`.
     defp create_web_module(igniter, module, contents) do
-      {exists?, igniter} = Igniter.Project.Module.module_exists(igniter, module)
+      case Igniter.Project.Module.find_module(igniter, module) do
+        {:ok, {igniter, source, _zipper}} ->
+          if same_code?(Rewrite.Source.get(source, :content), module, contents) do
+            igniter
+          else
+            Igniter.add_notice(igniter, """
+            #{inspect(module)} (#{Rewrite.Source.get(source, :path)}) already exists and \
+            differs from what this version of soot_admin generates. It was left as it is. \
+            To get the current version, delete the file and run `mix soot_admin.install` again.
+            """)
+          end
 
-      if exists? do
-        igniter
-      else
-        Igniter.Project.Module.create_module(igniter, module, contents)
+        {:error, igniter} ->
+          Igniter.Project.Module.create_module(igniter, module, contents)
       end
     end
 
-    defp liveview_body(:overview) do
-      ~s|    <h2 class="text-2xl mb-4">Overview</h2>
-        <SootAdmin.Overview.dashboard summary={@summary} />|
+    # Compared as code, not text: the existing file went through the
+    # project's formatter (parentheses, line breaks, the HEEx formatter
+    # inside `~H`), the template did not.
+    defp same_code?(existing, module, contents) do
+      normal_form(existing) == normal_form("defmodule #{inspect(module)} do\n#{contents}\nend")
     end
 
-    defp liveview_body(:devices) do
-      ~s|    <SootAdmin.DeviceTable.table actor={@current_user} />|
+    defp normal_form(code) do
+      case Code.string_to_quoted(code) do
+        {:ok, ast} ->
+          Macro.prewalk(ast, fn
+            text when is_binary(text) -> String.replace(text, ~r/\s+/, "")
+            {form, _meta, args} -> {form, [], args}
+            other -> other
+          end)
+
+        {:error, _} ->
+          code
+      end
     end
 
-    defp liveview_body(:enrollment) do
-      ~s|    <SootAdmin.EnrollmentQueue.table actor={@current_user} />|
+    defp body(:overview) do
+      """
+          <h2 class="text-2xl mb-4">Overview</h2>
+          <SootAdmin.Overview.dashboard summary={@summary} device_path="/admin/devices" />
+      """
     end
 
-    defp liveview_body(:certificates) do
-      ~s|    <SootAdmin.CertificateTable.table actor={@current_user} />|
+    defp body(:devices) do
+      """
+          <SootAdmin.DeviceTable.table actor={@current_user} detail_path="/admin/devices" />
+      """
     end
 
-    defp liveview_body(:telemetry) do
-      ~s|    <SootAdmin.TelemetryStreamPanel.table actor={@current_user} />|
+    defp body(:device) do
+      """
+          <SootAdmin.Actions.flash flash={@flash} />
+          <SootAdmin.Actions.confirmation pending={@pending_action} />
+          <SootAdmin.DeviceDetail.detail detail={@detail} back_path="/admin/devices" />
+      """
     end
 
-    defp liveview_body(:segments) do
-      ~s|    <SootAdmin.SegmentTable.table actor={@current_user} />|
+    defp body(:enrollment) do
+      """
+          <SootAdmin.EnrollmentQueue.table actor={@current_user} detail_path="/admin/devices" />
+      """
+    end
+
+    defp body(:certificates) do
+      """
+          <SootAdmin.Actions.flash flash={@flash} />
+          <SootAdmin.Actions.confirmation pending={@pending_action} />
+          <SootAdmin.CertificateTable.table
+            actor={@current_user}
+            id="soot-certificate-table"
+            actions
+          />
+      """
+    end
+
+    defp body(:telemetry) do
+      """
+          <h2 class="text-2xl mb-4">Telemetry</h2>
+          <SootAdmin.Actions.flash flash={@flash} />
+          <SootAdmin.TelemetryFeed.feed feed={@feed} device_path="/admin/devices" />
+      """
+    end
+
+    defp body(:segments) do
+      """
+          <SootAdmin.SegmentTable.table actor={@current_user} />
+      """
     end
 
     defp note_next_steps(igniter) do
@@ -409,18 +683,21 @@ if Code.ensure_loaded?(Igniter) do
 
       The admin LiveView surface is mounted at /admin. Sign in with an
       ash_authentication user whose `role` is `:admin` (the Soot
-      resource policies show nothing to anyone else), then browse:
+      resource policies show nothing to anyone else, and refuse every
+      action), then browse:
 
         /admin/             Overview (fleet counts, recent ingest sessions)
-        /admin/devices      Device table
+        /admin/devices      Device table; a serial opens the device's page
+        /admin/devices/:id  One device: state, certificates, uploads, latest rows;
+                            quarantine / unquarantine / retire, revoke a certificate
         /admin/enrollment   Pending enrollment queue
-        /admin/certificates Certificate table
-        /admin/telemetry    Telemetry stream panel
+        /admin/certificates Certificate table, with Revoke
+        /admin/telemetry    Rows arriving in ClickHouse, per stream; pause / resume
         /admin/segments     Segment table
 
       The generated modules are <Web>.AdminLayouts, <Web>.AdminNav and
-      one <Web>.Admin.*Live per tab. Edit them freely — the installer
-      will not re-touch them.
+      one <Web>.Admin.*Live per page. Edit them freely: the installer
+      never rewrites one that exists.
       """)
     end
   end

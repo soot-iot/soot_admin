@@ -112,6 +112,10 @@ defmodule SootAdmin.DeviceTable do
   attr :id, :string, default: "soot-device-table"
   attr :page_size, :integer, default: 25
 
+  attr :detail_path, :string,
+    default: nil,
+    doc: "Path prefix of the device page; the serial links to `<detail_path>/<device id>`."
+
   @doc "Phoenix component wrapping `Cinder.collection` with the device columns."
   def table(assigns) do
     assigns =
@@ -126,6 +130,7 @@ defmodule SootAdmin.DeviceTable do
       actor={@actor}
       page_size={@page_size}
       columns={@columns}
+      link={@detail_path && {:serial, @detail_path}}
     />
     """
   end

@@ -8,11 +8,19 @@ defmodule SootAdmin do
       `column_specs/0` and a `table/1` Phoenix component that renders
       those columns with `Cinder.collection`.
     * `SootAdmin.Overview` loads and renders dashboard counts.
+    * `SootAdmin.TelemetryFeed` loads and renders, per stream, the row
+      count, the newest row and the latest rows from ClickHouse.
+    * `SootAdmin.DeviceDetail` loads and renders one device with its
+      certificates, ingest sessions and latest rows.
+    * `SootAdmin.Actions` runs the supported resource actions
+      (quarantine, unquarantine and retire a device, revoke a
+      certificate, pause and resume a stream) and provides their
+      buttons and confirm step.
     * `SootAdmin.SegmentChart` builds chart SQL and metadata.
     * `mix soot_admin.install` generates the `/admin` router scope,
-      layout, sidebar and one LiveView per tab in the host app.
+      layout, sidebar and LiveViews in the host app.
 
-  Everything is read-only and runs as the actor passed in, so the
+  Every read and every action runs as the actor passed in, so the
   upstream resource policies apply. Routing, auth and theme belong to
   the host app.
   """

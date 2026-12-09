@@ -12,6 +12,14 @@ defmodule SootAdmin.Table do
   attr :page_size, :integer, required: true
   attr :columns, :list, required: true
 
+  attr :link, :any,
+    default: nil,
+    doc: "`{field, path_prefix}`: that column's cell links to `<path_prefix>/<record id>`."
+
+  attr :row_action, :any,
+    default: nil,
+    doc: "A function component given `record`; rendered in a last, unlabelled column."
+
   def collection(assigns) do
     verify_columns!(assigns.query, assigns.columns)
 
@@ -25,11 +33,20 @@ defmodule SootAdmin.Table do
         filter={Keyword.get(opts, :filter, false)}
         sort={Keyword.get(opts, :sort, false)}
       >
-        {Map.get(record, field)}
+        <.link :if={linked?(@link, field)} navigate={"#{elem(@link, 1)}/#{record.id}"}>
+          {Map.get(record, field)}
+        </.link>
+        <span :if={!linked?(@link, field)}>{Map.get(record, field)}</span>
+      </:col>
+      <:col :let={record} :if={@row_action} label="">
+        {@row_action.(%{record: record, __changed__: nil})}
       </:col>
     </Cinder.collection>
     """
   end
+
+  defp linked?({field, prefix}, field) when is_binary(prefix), do: true
+  defp linked?(_link, _field), do: false
 
   # The resources are the host's (`config :soot_core, device: MyApp.Device`
   # and friends). One that lacks a column would render an empty cell and

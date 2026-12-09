@@ -81,13 +81,23 @@ defmodule SootAdmin.MixProject do
       {:soot_core, github: "soot-iot/soot_core", branch: "main", override: true},
       {:soot_telemetry, github: "soot-iot/soot_telemetry", branch: "main", override: true},
       {:soot_segments, github: "soot-iot/soot_segments", branch: "main", override: true},
+      # cinder 0.18.1 (the latest) requires `gettext ~> 1.0.0`, which keeps
+      # gettext at 1.0.2 although 1.1.0 exists.
       {:cinder, "~> 0.18"},
-      {:phoenix_live_view, "~> 1.2"},
+      # 1.2.16 fixes CVE-2026-144442.
+      {:phoenix_live_view, "~> 1.2 and >= 1.2.16"},
       # Brings the `ash_authentication_live_session` macro the
       # generated `/admin` scope uses, plus the install task that
       # `mix soot.install` composes to wire it into the operator's
       # router.
       {:ash_authentication_phoenix, "~> 2.17"},
+      # 4.15.3 fixes CVE-2026-142372. The stable 4.x
+      # line requires `assent < 0.3.0` and `bcrypt_elixir ~> 3.0`, so
+      # assent stays at 0.2.13 (CVE-2026-117656, in its Sign in with
+      # Apple strategy, is fixed in 0.3.2) and bcrypt_elixir at 3.3.2
+      # (4.0.0 exists). Only ash_authentication 5.0.0-rc.19 and later
+      # accept assent 0.4; move when 5.0 is released.
+      {:ash_authentication, "~> 4.15 and >= 4.15.3"},
       {:igniter, "~> 0.9", optional: true},
 
       # Dev / test

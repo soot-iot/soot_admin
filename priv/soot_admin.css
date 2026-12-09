@@ -219,6 +219,11 @@
   overflow-x: auto;
 }
 
+/* a segment page is only charts: give them more height */
+.soot-segment {
+  --soot-chart-height: 240px;
+}
+
 .soot-device,
 .soot-feed {
   display: flex;

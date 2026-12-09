@@ -449,7 +449,7 @@ defmodule SootAdmin.SegmentChart do
   @doc "Render a segment's charts: one per selected metric."
   def charts(assigns) do
     ~H"""
-    <div id={@id} class="soot-feed">
+    <div id={@id} class="soot-feed soot-segment">
       <UI.toolbar>
         <.link :if={@back_path} navigate={@back_path}>All segments</.link>
         <h2 class="soot-title soot-mono">{@chart.name}</h2>

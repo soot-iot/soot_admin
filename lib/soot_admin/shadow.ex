@@ -536,7 +536,10 @@ defmodule SootAdmin.Shadow do
         </span>
       </:head>
 
-      <div class="soot-panel-body">
+      <div
+        :if={@shadow.mqtt != :connected or !@shadow.readable? or @shadow.attributes == []}
+        class="soot-panel-body"
+      >
         <UI.note :if={@shadow.mqtt != :connected} id={"#{@id}-offline"} kind={:warn}>
           {offline_text(@shadow.mqtt)}
         </UI.note>

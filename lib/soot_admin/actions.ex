@@ -321,7 +321,7 @@ defmodule SootAdmin.Actions do
   attr :id, :string, required: true, doc: "The record's id."
   attr :name, :string, default: nil, doc: "What to call the record in the confirmation."
   attr :label, :string, default: nil
-  attr :class, :string, default: "border rounded px-2 py-1 text-sm"
+  attr :class, :string, default: "soot-button"
 
   @doc """
   A button that runs (or, for `retire` and `revoke`, asks about) one of
@@ -370,30 +370,25 @@ defmodule SootAdmin.Actions do
       id={@id}
       phx-submit="soot_admin:run"
       role="alertdialog"
-      class="border border-red-600 rounded p-4 mb-4"
+      class="soot-confirm"
     >
       <input type="hidden" name="kind" value={@pending.kind} />
       <input type="hidden" name="action" value={@pending.action} />
       <input type="hidden" name="_id" value={@pending.id} />
-      <p class="font-bold">
-        {@pending.label} {@pending.kind} {@pending.name || @pending.id}?
+      <p>
+        <strong>{@pending.label} {@pending.kind} {@pending.name || @pending.id}?</strong>
+        {@pending.warning}
       </p>
-      <p class="mb-2">{@pending.warning}</p>
-      <label :if={@pending.reasons != []} class="block mb-2">
-        Reason
-        <select name="reason" id={"#{@id}-reason"}>
+      <label :if={@pending.reasons != []} class="soot-field">
+        <span class="soot-label">Reason</span>
+        <select name="reason" id={"#{@id}-reason"} class="soot-select">
           <option :for={reason <- @pending.reasons} value={reason}>{reason}</option>
         </select>
       </label>
-      <button type="submit" id={"#{@id}-yes"} class="border rounded px-2 py-1 text-sm font-bold">
+      <button type="submit" id={"#{@id}-yes"} class="soot-button soot-button-strong">
         {@pending.label}
       </button>
-      <button
-        type="button"
-        id={"#{@id}-no"}
-        class="border rounded px-2 py-1 text-sm"
-        phx-click="soot_admin:cancel"
-      >
+      <button type="button" id={"#{@id}-no"} class="soot-button" phx-click="soot_admin:cancel">
         Cancel
       </button>
     </form>
@@ -409,12 +404,12 @@ defmodule SootAdmin.Actions do
   """
   def flash(assigns) do
     ~H"""
-    <div id={@id}>
+    <div :if={Phoenix.Flash.get(@flash, :info) || Phoenix.Flash.get(@flash, :error)} id={@id}>
       <p
         :if={message = Phoenix.Flash.get(@flash, :info)}
         id={"#{@id}-info"}
         role="status"
-        class="border border-green-700 text-green-900 rounded p-2 mb-4"
+        class="soot-note soot-note-ok"
       >
         {message}
       </p>
@@ -422,7 +417,7 @@ defmodule SootAdmin.Actions do
         :if={message = Phoenix.Flash.get(@flash, :error)}
         id={"#{@id}-error"}
         role="alert"
-        class="border border-red-700 text-red-900 rounded p-2 mb-4"
+        class="soot-note soot-note-bad"
       >
         {message}
       </p>

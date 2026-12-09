@@ -36,8 +36,10 @@ defmodule SootAdmin.Overview do
     Devices,
     DeviceTable,
     EnrollmentQueue,
+    Format,
     SegmentTable,
-    TelemetryStreamPanel
+    TelemetryStreamPanel,
+    UI
   }
 
   @expiring_days 30
@@ -116,9 +118,11 @@ defmodule SootAdmin.Overview do
 
   @doc "Render the summary returned by `load/2`."
   def dashboard(assigns) do
+    assigns = assign(assigns, :now, DateTime.utc_now())
+
     ~H"""
-    <div id={@id}>
-      <dl class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
+    <div id={@id} class="soot-fill">
+      <dl class="soot-stats">
         <.stat id={"#{@id}-devices"} label="Devices" value={@summary.devices} />
         <.stat
           id={"#{@id}-pending-enrollment"}
@@ -139,43 +143,52 @@ defmodule SootAdmin.Overview do
         <.stat id={"#{@id}-segments"} label="Segments" value={@summary.segments} />
       </dl>
 
-      <h3 class="text-lg mb-2">Recent ingest sessions</h3>
-      <p :if={@summary.recent_ingest_sessions == nil} id={"#{@id}-sessions-unavailable"}>
-        Not available to this user.
-      </p>
-      <p :if={@summary.recent_ingest_sessions == []} id={"#{@id}-sessions-empty"}>
-        No ingest sessions yet.
-      </p>
-      <table :if={@summary.recent_ingest_sessions not in [nil, []]} id={"#{@id}-sessions"}>
-        <thead>
-          <tr>
-            <th class="text-left pr-4">Stream</th>
-            <th class="text-left pr-4">Device</th>
-            <th class="text-left pr-4">Last batch</th>
-            <th class="text-left pr-4">Batches</th>
-            <th class="text-left pr-4">Bytes</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr :for={session <- @summary.recent_ingest_sessions}>
-            <td class="pr-4">{session.stream_name}</td>
-            <td class="pr-4" title={session.device_id}>
-              <.link
-                :if={@device_path && @summary.device_serials[session.device_id]}
-                navigate={"#{@device_path}/#{session.device_id}"}
-              >
-                {@summary.device_serials[session.device_id]}
-              </.link>
-              <span :if={!(@device_path && @summary.device_serials[session.device_id])}>
-                {Map.get(@summary.device_serials, session.device_id, session.device_id)}
-              </span>
-            </td>
-            <td class="pr-4">{session.last_batch_at}</td>
-            <td class="pr-4">{session.batch_count}</td>
-            <td class="pr-4">{session.byte_count}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="soot-fill">
+        <UI.toolbar>
+          <h3 class="soot-heading">Recent ingest sessions</h3>
+          <span class="soot-muted soot-small">times in UTC</span>
+        </UI.toolbar>
+        <UI.empty :if={@summary.recent_ingest_sessions == nil} id={"#{@id}-sessions-unavailable"}>
+          Not available to this user.
+        </UI.empty>
+        <UI.empty :if={@summary.recent_ingest_sessions == []} id={"#{@id}-sessions-empty"}>
+          No ingest sessions yet.
+        </UI.empty>
+        <UI.data_table
+          :if={@summary.recent_ingest_sessions not in [nil, []]}
+          id={"#{@id}-sessions"}
+          rows={@summary.recent_ingest_sessions}
+        >
+          <:col :let={session} label="Stream">{session.stream_name}</:col>
+          <:col :let={session} label="Device">
+            <.link
+              :if={@device_path && @summary.device_serials[session.device_id]}
+              navigate={"#{@device_path}/#{session.device_id}"}
+              title={session.device_id}
+              class="soot-mono"
+            >
+              {@summary.device_serials[session.device_id]}
+            </.link>
+            <span
+              :if={!@device_path && @summary.device_serials[session.device_id]}
+              title={session.device_id}
+              class="soot-mono"
+            >
+              {@summary.device_serials[session.device_id]}
+            </span>
+            <UI.id :if={!@summary.device_serials[session.device_id]} value={session.device_id} />
+          </:col>
+          <:col :let={session} label="Last batch">
+            <UI.time value={session.last_batch_at} now={@now} />
+          </:col>
+          <:col :let={session} label="Batches" class="soot-num">
+            {Format.count(session.batch_count)}
+          </:col>
+          <:col :let={session} label="Bytes" class="soot-num">
+            {Format.bytes(session.byte_count)}
+          </:col>
+        </UI.data_table>
+      </div>
     </div>
     """
   end
@@ -186,9 +199,9 @@ defmodule SootAdmin.Overview do
 
   defp stat(assigns) do
     ~H"""
-    <div id={@id} class="border rounded p-4">
-      <dt class="text-sm text-gray-600">{@label}</dt>
-      <dd class="text-2xl">{if @value == nil, do: "—", else: @value}</dd>
+    <div id={@id} class="soot-stat">
+      <dt>{@label}</dt>
+      <dd>{if @value == nil, do: "—", else: Format.count(@value)}</dd>
     </div>
     """
   end

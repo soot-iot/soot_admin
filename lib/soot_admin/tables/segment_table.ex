@@ -8,11 +8,9 @@ defmodule SootAdmin.SegmentTable do
   on every call. Only an application that configured none gets the
   library's ETS-backed `SootSegments.SegmentRow`.
 
-  The companion `SootAdmin.SegmentChart` (separate module) renders a
-  time-series chart from the corresponding ClickHouse MV via
-  `SootSegments.Query.sql/2`. Charting requires an operator-supplied
-  ClickHouse runner; this library produces the SQL but does not run
-  it.
+  `SootAdmin.SegmentChart` reads a segment's rollup from ClickHouse and
+  charts it; with `detail_path` the segment's name links to the page
+  that shows it.
   """
 
   use Phoenix.Component
@@ -27,8 +25,9 @@ defmodule SootAdmin.SegmentTable do
 
   @doc """
   Column specifications: `{field, opts}` with `:label`, and optionally
-  `:filter` (a Cinder filter type) and `:sort`. `table/1` renders
-  exactly these columns, in this order.
+  `:filter` (a Cinder filter type), `:sort` and `:format` (see
+  `SootAdmin.DeviceTable.column_specs/0`). `table/1` renders exactly
+  these columns, in this order.
   """
   @spec column_specs() :: [{atom(), keyword()}]
   def column_specs do
@@ -36,9 +35,9 @@ defmodule SootAdmin.SegmentTable do
       {:name, label: "Segment", filter: :text, sort: true},
       {:source_stream, label: "Source", filter: :text, sort: true},
       {:granularity, label: "Granularity", filter: :select, sort: true},
-      {:status, label: "Status", filter: :select, sort: true},
-      {:current_version_id, label: "Version id"},
-      {:target, label: "MV target"}
+      {:status, label: "Status", filter: :select, sort: true, format: :status},
+      {:current_version_id, label: "Version id", format: :id},
+      {:target, label: "MV target", format: :mono}
     ]
   end
 
@@ -56,7 +55,16 @@ defmodule SootAdmin.SegmentTable do
   attr :actor, :any, required: true
   attr :query, :any, default: nil
   attr :id, :string, default: "soot-segments"
-  attr :page_size, :integer, default: 25
+
+  attr :page_size, :any,
+    default: 50,
+    doc: "Rows per page: the default of a 25/50/100/200 choice, or a Cinder `page_size` option."
+
+  attr :theme, :any, default: SootAdmin.Theme, doc: "A Cinder theme; see `SootAdmin.Theme`."
+
+  attr :detail_path, :string,
+    default: nil,
+    doc: "Path prefix of the segment page; the name links to `<detail_path>/<segment name>`."
 
   @doc "Phoenix component wrapping `Cinder.collection` with the segment columns."
   def table(assigns) do
@@ -71,7 +79,9 @@ defmodule SootAdmin.SegmentTable do
       query={@query}
       actor={@actor}
       page_size={@page_size}
+      theme={@theme}
       columns={@columns}
+      link={@detail_path && {:name, @detail_path, :name}}
     />
     """
   end

@@ -1,0 +1,1106 @@
+/*
+ * The stylesheet of the Soot admin pages.
+ *
+ * The components in `soot_admin` and the generated admin shell only emit
+ * the `soot-*` class names defined here; no page carries utility classes
+ * of its own. `mix soot_admin.install` adds
+ *
+ *     @import "../../deps/soot_admin/priv/soot_admin.css";
+ *
+ * to `assets/css/app.css`. To restyle: set the custom properties of
+ * `.soot-admin` in your own CSS after that import (density, colours,
+ * fonts), or copy this file into `assets/css/`, import your copy
+ * instead and edit it.
+ *
+ * It is plain CSS and needs no Tailwind or daisyUI. Where the app has
+ * daisyUI theme colours (`--color-base-100`, `--color-base-content`),
+ * as a `phx.new` app does, the pages take their background and text
+ * colour from them and so follow the app's light and dark theme;
+ * without them they follow `prefers-color-scheme`.
+ */
+
+:root,
+.soot-admin {
+  /* surfaces and ink: from the app's theme when it has one */
+  --soot-bg: var(--color-base-100, #ffffff);
+  --soot-fg: var(--color-base-content, #1c1c1c);
+  --soot-fg-muted: color-mix(in oklab, var(--soot-fg) 64%, var(--soot-bg));
+  --soot-bg-subtle: color-mix(in oklab, var(--soot-fg) 5%, var(--soot-bg));
+  --soot-bg-hover: color-mix(in oklab, var(--soot-fg) 8%, var(--soot-bg));
+  --soot-border: color-mix(in oklab, var(--soot-fg) 16%, var(--soot-bg));
+  --soot-border-faint: color-mix(in oklab, var(--soot-fg) 8%, var(--soot-bg));
+
+  /* status: the only colours besides chart series */
+  --soot-ok: #0a9a20;
+  --soot-warn: #d99200;
+  --soot-bad: #dc3c3d;
+
+  /* chart series, in this order */
+  --soot-series-1: #257de0;
+  --soot-series-2: #f47230;
+  --soot-series-3: #00b894;
+  --soot-series-4: #f2a600;
+  --soot-series-5: #ee7fac;
+  --soot-series-6: #008a17;
+  --soot-series-7: #6a4ce2;
+  --soot-series-8: #ec4647;
+
+  /* density */
+  --soot-font-size: 13px;
+  --soot-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --soot-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --soot-row-height: 26px;
+  --soot-cell-pad: 8px;
+  --soot-gap: 8px;
+  --soot-radius: 4px;
+  --soot-chart-height: 150px;
+}
+
+.soot-admin {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  background: var(--soot-bg);
+  color: var(--soot-fg);
+  font-family: var(--soot-font);
+  font-size: var(--soot-font-size);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Without theme colours from the app: follow the operating system. */
+@media (prefers-color-scheme: dark) {
+  :root,
+  .soot-admin {
+    --soot-bg: var(--color-base-100, #1b1b1b);
+    --soot-fg: var(--color-base-content, #ececec);
+  }
+
+  :root:where(:not([data-theme="light"])),
+  :root:where(:not([data-theme="light"])) .soot-admin {
+    --soot-ok: #2fbf45;
+    --soot-warn: #f0b429;
+    --soot-bad: #ef6465;
+    --soot-series-1: #338ced;
+    --soot-series-2: #e76624;
+    --soot-series-3: #00a888;
+    --soot-series-4: #d28e05;
+    --soot-series-5: #e24d8b;
+    --soot-series-6: #0aac23;
+    --soot-series-7: #9887ef;
+    --soot-series-8: #eb6263;
+  }
+}
+
+:root[data-theme="dark"],
+:root[data-theme="dark"] .soot-admin {
+  --soot-ok: #2fbf45;
+  --soot-warn: #f0b429;
+  --soot-bad: #ef6465;
+  --soot-series-1: #338ced;
+  --soot-series-2: #e76624;
+  --soot-series-3: #00a888;
+  --soot-series-4: #d28e05;
+  --soot-series-5: #e24d8b;
+  --soot-series-6: #0aac23;
+  --soot-series-7: #9887ef;
+  --soot-series-8: #eb6263;
+}
+
+.soot-admin *,
+.soot-admin *::before,
+.soot-admin *::after {
+  box-sizing: border-box;
+}
+
+.soot-admin a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--soot-border);
+  text-underline-offset: 2px;
+}
+
+.soot-admin a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ── shell: one slim bar, the rest is the page ───────────────────────── */
+
+.soot-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--soot-border);
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.soot-bar-title {
+  font-weight: 600;
+}
+
+.soot-nav {
+  display: flex;
+  gap: 2px;
+}
+
+.soot-admin .soot-nav a {
+  padding: 3px 8px;
+  border-radius: var(--soot-radius);
+  color: var(--soot-fg-muted);
+  text-decoration: none;
+}
+
+.soot-admin .soot-nav a:hover {
+  background: var(--soot-bg-hover);
+  color: var(--soot-fg);
+}
+
+.soot-admin .soot-nav a[aria-current="page"] {
+  background: var(--soot-bg-subtle);
+  color: var(--soot-fg);
+  font-weight: 600;
+}
+
+.soot-bar-user {
+  margin-left: auto;
+  display: flex;
+  gap: 12px;
+  color: var(--soot-fg-muted);
+}
+
+.soot-main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--soot-gap);
+  padding: var(--soot-gap) 12px;
+}
+
+/* A block that takes the height that is left, and gives it to its last
+   child: a table page is a chain of these down to the table's box. */
+.soot-fill {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--soot-gap);
+}
+
+.soot-fill > :last-child {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.soot-fill > .soot-table-wrap:last-child,
+.soot-fill > :last-child > .soot-cinder > .soot-table-wrap,
+.soot-fill > .soot-cinder > .soot-table-wrap {
+  min-height: 200px;
+}
+
+/* On a page whose table takes the rest of the height, the charts stay
+   in one row and scroll sideways. */
+.soot-feed-charts-row .soot-charts {
+  grid-auto-flow: column;
+  grid-template-columns: none;
+  grid-auto-columns: minmax(min(100%, 340px), 1fr);
+  overflow-x: auto;
+}
+
+.soot-device,
+.soot-feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--soot-gap);
+}
+
+.soot-feed-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--soot-gap);
+}
+
+.soot-feed-charts {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ── text ────────────────────────────────────────────────────────────── */
+
+.soot-toolbar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 26px;
+}
+
+.soot-toolbar-end {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.soot-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.soot-heading {
+  font-size: var(--soot-font-size);
+  font-weight: 600;
+  margin: 0;
+}
+
+.soot-muted {
+  color: var(--soot-fg-muted);
+}
+
+.soot-small {
+  font-size: 11px;
+}
+
+.soot-mono {
+  font-family: var(--soot-font-mono);
+  font-size: 0.92em;
+}
+
+.soot-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* An id, serial number or fingerprint: cut short, whole on hover (title)
+   and selected whole by one click, so it can be copied. */
+.soot-id {
+  display: inline-block;
+  max-width: 9ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  font-family: var(--soot-font-mono);
+  font-size: 0.92em;
+  user-select: all;
+  cursor: text;
+}
+
+.soot-id-wide {
+  max-width: 17ch;
+}
+
+.soot-id-full {
+  max-width: none;
+}
+
+/* ── status ──────────────────────────────────────────────────────────── */
+
+.soot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px 0 5px;
+  height: 18px;
+  border-radius: 9px;
+  border: 1px solid var(--soot-border);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.soot-badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--soot-fg-muted);
+}
+
+.soot-badge-ok::before {
+  background: var(--soot-ok);
+  border-color: var(--soot-ok);
+}
+
+.soot-badge-warn::before {
+  background: var(--soot-warn);
+  border-color: var(--soot-warn);
+}
+
+.soot-badge-bad::before {
+  background: var(--soot-bad);
+  border-color: var(--soot-bad);
+}
+
+.soot-badge-off {
+  color: var(--soot-fg-muted);
+}
+
+.soot-badge-off::before {
+  background: var(--soot-fg-muted);
+}
+
+.soot-note {
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--soot-border);
+  border-left: 3px solid var(--soot-fg-muted);
+  border-radius: var(--soot-radius);
+}
+
+.soot-note-ok {
+  border-left-color: var(--soot-ok);
+}
+
+.soot-note-warn {
+  border-left-color: var(--soot-warn);
+}
+
+.soot-note-bad {
+  border-left-color: var(--soot-bad);
+}
+
+.soot-empty {
+  margin: 0;
+  padding: 6px 0;
+  color: var(--soot-fg-muted);
+}
+
+/* ── controls ────────────────────────────────────────────────────────── */
+
+.soot-button,
+.soot-input,
+.soot-select {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--soot-border);
+  border-radius: var(--soot-radius);
+  background: var(--soot-bg);
+  color: var(--soot-fg);
+  font: inherit;
+  line-height: 22px;
+}
+
+.soot-button {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.soot-button:hover:not(:disabled) {
+  background: var(--soot-bg-hover);
+}
+
+.soot-button:disabled {
+  color: var(--soot-fg-muted);
+  cursor: not-allowed;
+}
+
+.soot-button-strong {
+  font-weight: 600;
+  border-color: var(--soot-fg-muted);
+}
+
+.soot-button:focus-visible,
+.soot-input:focus-visible,
+.soot-select:focus-visible,
+.soot-admin a:focus-visible {
+  outline: 2px solid var(--soot-fg);
+  outline-offset: 1px;
+}
+
+.soot-input::placeholder {
+  color: var(--soot-fg-muted);
+}
+
+.soot-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.soot-label {
+  font-size: 11px;
+  color: var(--soot-fg-muted);
+  white-space: nowrap;
+}
+
+/* A row of exclusive choices (time range) or toggles (columns), as links. */
+.soot-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.soot-admin .soot-seg a {
+  padding: 0 8px;
+  height: 22px;
+  line-height: 20px;
+  border: 1px solid var(--soot-border);
+  border-radius: var(--soot-radius);
+  color: var(--soot-fg-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.soot-admin .soot-seg a:hover {
+  background: var(--soot-bg-hover);
+}
+
+.soot-admin .soot-seg a[aria-current="true"] {
+  background: var(--soot-bg-subtle);
+  border-color: var(--soot-fg-muted);
+  color: var(--soot-fg);
+  font-weight: 600;
+}
+
+/* toggles: on is plain, off is dashed and struck through */
+.soot-admin .soot-seg a[aria-pressed="true"] {
+  background: var(--soot-bg-subtle);
+  color: var(--soot-fg);
+}
+
+.soot-admin .soot-seg a[aria-pressed="false"] {
+  border-style: dashed;
+  text-decoration: line-through;
+}
+
+.soot-confirm {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--soot-bad);
+  border-radius: var(--soot-radius);
+}
+
+.soot-confirm p {
+  margin: 0;
+}
+
+/* ── panels and key/value blocks ─────────────────────────────────────── */
+
+.soot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: var(--soot-gap);
+  align-items: start;
+}
+
+.soot-panel {
+  min-width: 0;
+  border: 1px solid var(--soot-border);
+  border-radius: var(--soot-radius);
+}
+
+@media (min-width: 840px) {
+  .soot-panel-wide {
+    grid-column: span 2;
+  }
+}
+
+.soot-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 28px;
+  padding: 2px var(--soot-cell-pad);
+  background: var(--soot-bg-subtle);
+  border-bottom: 1px solid var(--soot-border);
+  border-radius: var(--soot-radius) var(--soot-radius) 0 0;
+}
+
+.soot-panel-body {
+  padding: 6px var(--soot-cell-pad);
+}
+
+.soot-panel > .soot-table-wrap {
+  border: 0;
+  border-radius: 0 0 var(--soot-radius) var(--soot-radius);
+}
+
+.soot-kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 0;
+}
+
+.soot-kv dt {
+  color: var(--soot-fg-muted);
+  white-space: nowrap;
+}
+
+.soot-kv dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.soot-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--soot-gap);
+  margin: 0;
+}
+
+.soot-stat {
+  padding: 6px var(--soot-cell-pad);
+  border: 1px solid var(--soot-border);
+  border-radius: var(--soot-radius);
+}
+
+.soot-stat dt {
+  font-size: 11px;
+  color: var(--soot-fg-muted);
+}
+
+.soot-stat dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* ── tables ──────────────────────────────────────────────────────────── */
+
+.soot-table-wrap {
+  overflow: auto;
+  min-height: 0;
+  border: 1px solid var(--soot-border);
+  border-radius: var(--soot-radius);
+}
+
+.soot-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.soot-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: var(--soot-row-height);
+  padding: 0 var(--soot-cell-pad);
+  background: var(--soot-bg-subtle);
+  border-bottom: 1px solid var(--soot-border);
+  color: var(--soot-fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.soot-table td {
+  height: var(--soot-row-height);
+  padding: 0 var(--soot-cell-pad);
+  border-bottom: 1px solid var(--soot-border-faint);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.soot-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.soot-table tbody tr:hover td {
+  background: var(--soot-bg-subtle);
+}
+
+/* The column of row buttons stays in view when the table scrolls sideways. */
+.soot-table td.soot-actions,
+.soot-table th.soot-actions {
+  position: sticky;
+  right: 0;
+  background: var(--soot-bg);
+  text-align: right;
+  box-shadow: -1px 0 0 var(--soot-border-faint);
+}
+
+.soot-table th.soot-actions {
+  background: var(--soot-bg-subtle);
+  z-index: 2;
+}
+
+.soot-table tbody tr:hover td.soot-actions {
+  background: var(--soot-bg-subtle);
+}
+
+.soot-table th.soot-num {
+  text-align: right;
+}
+
+.soot-clip {
+  display: inline-block;
+  max-width: 32ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+/* ── Cinder tables (SootAdmin.Theme) ─────────────────────────────────── */
+
+.soot-cinder {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+}
+
+.soot-cinder > .soot-table-wrap {
+  flex: 1 1 0;
+}
+
+.soot-cinder-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 12px;
+}
+
+.soot-cinder-filter-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  font-size: 11px;
+  color: var(--soot-fg-muted);
+}
+
+.soot-cinder-filter-count {
+  padding: 0 5px;
+  border: 1px solid var(--soot-border);
+  border-radius: 8px;
+}
+
+.soot-cinder-clear {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--soot-fg-muted);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.soot-cinder-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 8px;
+}
+
+.soot-cinder-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.soot-cinder-filter .soot-input,
+.soot-cinder-filter .soot-select {
+  width: 150px;
+}
+
+.soot-cinder-dropdown {
+  position: absolute;
+  z-index: 20;
+  margin-top: 2px;
+  min-width: 100%;
+  max-height: 260px;
+  overflow: auto;
+  background: var(--soot-bg);
+  border: 1px solid var(--soot-border);
+  border-radius: var(--soot-radius);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+}
+
+.soot-cinder-option {
+  padding: 3px 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.soot-cinder-option:hover {
+  background: var(--soot-bg-hover);
+}
+
+.soot-cinder-option-selected {
+  font-weight: 600;
+}
+
+.soot-cinder-pages {
+  flex: none;
+}
+
+.soot-cinder-pages-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--soot-fg-muted);
+}
+
+.soot-cinder-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.soot-cinder-page {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--soot-radius);
+  background: none;
+  color: var(--soot-fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.soot-cinder-page:hover {
+  background: var(--soot-bg-hover);
+}
+
+.soot-cinder-page-current {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--soot-fg-muted);
+  border-radius: var(--soot-radius);
+  color: var(--soot-fg);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.soot-cinder-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+}
+
+.soot-cinder-size-menu {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  z-index: 20;
+  background: var(--soot-bg);
+  border: 1px solid var(--soot-border);
+  border-radius: var(--soot-radius);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+}
+
+.soot-cinder-sort {
+  display: inline-block;
+  width: 8px;
+  margin-left: 4px;
+}
+
+/* Sort arrows drawn here, so the tables need no icon font. */
+.soot-sort-asc,
+.soot-sort-desc,
+.soot-sort-none {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+}
+
+.soot-sort-asc {
+  border-bottom: 5px solid var(--soot-fg);
+}
+
+.soot-sort-desc {
+  border-top: 5px solid var(--soot-fg);
+}
+
+.soot-sort-none {
+  border-bottom: 5px solid var(--soot-border);
+}
+
+.soot-cinder-loading {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  font-size: 11px;
+  color: var(--soot-fg-muted);
+}
+
+.soot-cinder-spinner {
+  display: none;
+}
+
+/* ── charts ──────────────────────────────────────────────────────────── */
+
+.soot-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: var(--soot-gap);
+}
+
+.soot-chart {
+  min-width: 0;
+  margin: 0;
+  padding: 6px 8px 4px;
+  border: 1px solid var(--soot-border);
+  border-radius: var(--soot-radius);
+}
+
+.soot-chart-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.soot-chart-title {
+  font-weight: 600;
+}
+
+.soot-chart-sub {
+  font-size: 11px;
+  color: var(--soot-fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.soot-chart-body {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-rows: var(--soot-chart-height) 16px;
+  column-gap: 6px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--soot-fg-muted);
+}
+
+.soot-chart-y {
+  position: relative;
+  min-width: 3ch;
+}
+
+.soot-chart-y span {
+  display: block;
+  visibility: hidden;
+  height: 0;
+}
+
+.soot-chart-y i {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.soot-chart-plot {
+  position: relative;
+  border-left: 1px solid var(--soot-border);
+  border-bottom: 1px solid var(--soot-border);
+}
+
+.soot-chart-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.soot-chart-svg * {
+  vector-effect: non-scaling-stroke;
+}
+
+.soot-chart-gridline {
+  stroke: var(--soot-border-faint);
+  stroke-width: 1px;
+}
+
+.soot-chart-line {
+  fill: none;
+  stroke-width: 1.75px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.soot-chart-dots {
+  fill: none;
+  stroke-width: 5px;
+  stroke-linecap: round;
+}
+
+.soot-chart-band {
+  stroke: none;
+  opacity: 0.14;
+}
+
+.soot-chart-x {
+  grid-column: 2;
+  position: relative;
+}
+
+.soot-chart-x i {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.soot-chart-x i.soot-chart-x-start {
+  transform: none;
+}
+
+.soot-chart-x i.soot-chart-x-end {
+  transform: translateX(-100%);
+}
+
+/* Hover: a grid with one track per time bucket; a bucket that has data
+   has a cell. Hovering it draws a hairline at its middle and shows its
+   values in the corner of the plot away from the pointer. */
+.soot-chart-cols {
+  position: absolute;
+  inset: 0;
+  display: grid;
+}
+
+.soot-chart-col {
+  grid-row: 1;
+  min-width: 0;
+}
+
+.soot-chart-col:hover {
+  background: linear-gradient(var(--soot-fg-muted), var(--soot-fg-muted)) center / 1px 100%
+    no-repeat;
+}
+
+.soot-chart-tip {
+  display: none;
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  z-index: 10;
+  max-width: calc(100% - 8px);
+  overflow: hidden;
+  padding: 3px 8px;
+  background: var(--soot-bg);
+  border: 1px solid var(--soot-border);
+  border-radius: var(--soot-radius);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+  color: var(--soot-fg);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.soot-chart-col-right .soot-chart-tip {
+  right: auto;
+  left: 4px;
+}
+
+.soot-chart-col:hover .soot-chart-tip {
+  display: block;
+}
+
+.soot-chart-tip table {
+  border-collapse: collapse;
+}
+
+.soot-chart-tip td {
+  padding: 0 0 0 8px;
+}
+
+.soot-chart-tip td:first-child {
+  padding-left: 0;
+}
+
+.soot-chart-tip strong {
+  font-weight: 600;
+}
+
+.soot-chart-key {
+  display: inline-block;
+  width: 10px;
+  height: 0;
+  border-top: 2px solid;
+  vertical-align: middle;
+}
+
+.soot-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  color: var(--soot-fg-muted);
+}
+
+.soot-chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.soot-chart-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--soot-chart-height) + 16px);
+  margin-top: 6px;
+  color: var(--soot-fg-muted);
+  text-align: center;
+}
+
+.soot-series-1 { color: var(--soot-series-1); }
+.soot-series-2 { color: var(--soot-series-2); }
+.soot-series-3 { color: var(--soot-series-3); }
+.soot-series-4 { color: var(--soot-series-4); }
+.soot-series-5 { color: var(--soot-series-5); }
+.soot-series-6 { color: var(--soot-series-6); }
+.soot-series-7 { color: var(--soot-series-7); }
+.soot-series-8 { color: var(--soot-series-8); }
+
+.soot-chart-line,
+.soot-chart-dots {
+  stroke: currentColor;
+}
+
+.soot-chart-band {
+  fill: currentColor;
+}
+
+/* ── narrow windows ──────────────────────────────────────────────────── */
+
+@media (max-width: 720px) {
+  .soot-bar-user span {
+    display: none;
+  }
+
+  .soot-main {
+    padding: var(--soot-gap) 8px;
+  }
+}

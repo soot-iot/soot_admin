@@ -34,19 +34,21 @@ defmodule SootAdmin.DeviceTable do
 
   @doc """
   Column specifications: `{field, opts}` with `:label`, and optionally
-  `:filter` (a Cinder filter type) and `:sort`. `table/1` renders
-  exactly these columns, in this order.
+  `:filter` (a Cinder filter type), `:sort` and `:format` (how the
+  cell is shown: `:id`, `:id_wide`, `:mono`, `:status`, `:time`, `:age`,
+  `:expiry` or `:number`). `table/1` renders exactly these columns, in this order.
   """
   @spec column_specs() :: [{atom(), keyword()}]
   def column_specs do
     [
-      {:serial, label: "Serial", filter: :text, sort: true},
-      {:state, label: "State", filter: :select, sort: true},
-      {:tenant_id, label: "Tenant", filter: [type: :text, operator: :equals], sort: true},
+      {:serial, label: "Serial", filter: :text, sort: true, format: :mono},
+      {:state, label: "State", filter: :select, sort: true, format: :status},
+      {:tenant_id,
+       label: "Tenant", filter: [type: :text, operator: :equals], sort: true, format: :id},
       {:model, label: "Model", filter: :text, sort: true},
-      {:batch_id, label: "Batch", filter: [type: :text, operator: :equals]},
-      {:last_seen_at, label: "Last seen", sort: true},
-      {:operational_certificate_id, label: "Operational cert"}
+      {:batch_id, label: "Batch", filter: [type: :text, operator: :equals], format: :id},
+      {:last_seen_at, label: "Last seen", sort: true, format: :age},
+      {:operational_certificate_id, label: "Operational cert", format: :id}
     ]
   end
 
@@ -110,7 +112,12 @@ defmodule SootAdmin.DeviceTable do
   attr :actor, :any, required: true
   attr :query, :any, default: nil
   attr :id, :string, default: "soot-device-table"
-  attr :page_size, :integer, default: 25
+
+  attr :page_size, :any,
+    default: 50,
+    doc: "Rows per page: the default of a 25/50/100/200 choice, or a Cinder `page_size` option."
+
+  attr :theme, :any, default: SootAdmin.Theme, doc: "A Cinder theme; see `SootAdmin.Theme`."
 
   attr :detail_path, :string,
     default: nil,
@@ -129,6 +136,7 @@ defmodule SootAdmin.DeviceTable do
       query={@query}
       actor={@actor}
       page_size={@page_size}
+      theme={@theme}
       columns={@columns}
       link={@detail_path && {:serial, @detail_path}}
     />

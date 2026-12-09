@@ -21,19 +21,20 @@ defmodule SootAdmin.CertificateTable do
 
   @doc """
   Column specifications: `{field, opts}` with `:label`, and optionally
-  `:filter` (a Cinder filter type) and `:sort`. `table/1` renders
-  exactly these columns, in this order.
+  `:filter` (a Cinder filter type), `:sort` and `:format` (see
+  `SootAdmin.DeviceTable.column_specs/0`). `table/1` renders exactly
+  these columns, in this order.
   """
   @spec column_specs() :: [{atom(), keyword()}]
   def column_specs do
     [
       {:subject_dn, label: "Subject", filter: :text, sort: true},
-      {:status, label: "Status", filter: :select, sort: true},
-      {:serial, label: "Serial", filter: :text},
-      {:fingerprint, label: "Fingerprint", filter: :text},
-      {:issuer_id, label: "Issuer"},
-      {:not_after, label: "Expires", sort: true},
-      {:revoked_at, label: "Revoked at"},
+      {:status, label: "Status", filter: :select, sort: true, format: :status},
+      {:serial, label: "Serial", filter: :text, format: :id_wide},
+      {:fingerprint, label: "Fingerprint", filter: :text, format: :id_wide},
+      {:issuer_id, label: "Issuer", format: :id},
+      {:not_after, label: "Expires", sort: true, format: :expiry},
+      {:revoked_at, label: "Revoked at", format: :time},
       {:revocation_reason, label: "Reason", filter: :select}
     ]
   end
@@ -115,7 +116,12 @@ defmodule SootAdmin.CertificateTable do
   attr :actor, :any, required: true
   attr :query, :any, default: nil
   attr :id, :string, default: "soot-certificate-table"
-  attr :page_size, :integer, default: 25
+
+  attr :page_size, :any,
+    default: 50,
+    doc: "Rows per page: the default of a 25/50/100/200 choice, or a Cinder `page_size` option."
+
+  attr :theme, :any, default: SootAdmin.Theme, doc: "A Cinder theme; see `SootAdmin.Theme`."
 
   attr :actions, :boolean,
     default: false,
@@ -137,6 +143,7 @@ defmodule SootAdmin.CertificateTable do
       query={@query}
       actor={@actor}
       page_size={@page_size}
+      theme={@theme}
       columns={@columns}
       row_action={@actions && (&revoke_button/1)}
     />

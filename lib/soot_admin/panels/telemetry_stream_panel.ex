@@ -25,17 +25,18 @@ defmodule SootAdmin.TelemetryStreamPanel do
 
   @doc """
   Column specifications: `{field, opts}` with `:label`, and optionally
-  `:filter` (a Cinder filter type) and `:sort`. `table/1` renders
-  exactly these columns, in this order.
+  `:filter` (a Cinder filter type), `:sort` and `:format` (see
+  `SootAdmin.DeviceTable.column_specs/0`). `table/1` renders exactly
+  these columns, in this order.
   """
   @spec column_specs() :: [{atom(), keyword()}]
   def column_specs do
     [
       {:name, label: "Stream", filter: :text, sort: true},
-      {:status, label: "Status", filter: :select, sort: true},
+      {:status, label: "Status", filter: :select, sort: true, format: :status},
       {:tenant_scope, label: "Scope", filter: :select},
-      {:current_schema_id, label: "Schema id"},
-      {:clickhouse_table, label: "ClickHouse table"},
+      {:current_schema_id, label: "Schema id", format: :id},
+      {:clickhouse_table, label: "ClickHouse table", format: :mono},
       {:partitioning, label: "Partition by"}
     ]
   end
@@ -66,7 +67,12 @@ defmodule SootAdmin.TelemetryStreamPanel do
   attr :actor, :any, required: true
   attr :query, :any, default: nil
   attr :id, :string, default: "soot-telemetry-streams"
-  attr :page_size, :integer, default: 25
+
+  attr :page_size, :any,
+    default: 50,
+    doc: "Rows per page: the default of a 25/50/100/200 choice, or a Cinder `page_size` option."
+
+  attr :theme, :any, default: SootAdmin.Theme, doc: "A Cinder theme; see `SootAdmin.Theme`."
 
   @doc "Phoenix component wrapping `Cinder.collection` with the telemetry stream columns."
   def table(assigns) do
@@ -81,6 +87,7 @@ defmodule SootAdmin.TelemetryStreamPanel do
       query={@query}
       actor={@actor}
       page_size={@page_size}
+      theme={@theme}
       columns={@columns}
     />
     """

@@ -6,6 +6,91 @@ the project adheres to semantic versioning.
 
 ## [Unreleased]
 
+### Changed — a dense layout, one stylesheet
+- The generated shell is a 36 px bar across the top (tabs, user, sign
+  out) with the page below it using the whole window; the 14 rem
+  sidebar is gone. Table pages give their table the rest of the height:
+  filters above, page controls below, rows scrolling in between under a
+  header that stays in view. A wide table scrolls sideways inside its
+  own box, with its column of row buttons kept in view.
+- All styling is in `priv/soot_admin.css`, which the installer imports
+  into the app's `assets/css/app.css`. The components, the Cinder theme
+  and the generated files emit only `soot-*` class names; the Tailwind
+  utility classes they used to carry are gone (those in the library
+  were never built into a generated app's CSS, which only scans its own
+  sources and the dependencies it names). The stylesheet is plain CSS,
+  takes background and text colour from the app's daisyUI theme where
+  there is one (so it follows the light/dark switch of a `phx.new` 1.8
+  app) and `prefers-color-scheme` otherwise. Colour is used for status
+  and chart series only.
+- `SootAdmin.UI`: `toolbar/1`, `panel/1`, `data_table/1`, `kv/1`,
+  `status/1`, `id/1`, `time/1`, `expiry/1`, `note/1`, `empty/1`, the
+  shared pieces every page is built from.
+- `SootAdmin.Theme`, a Cinder theme (`use Cinder.Theme`) mapping the
+  table parts to the stylesheet's classes, with sort arrows drawn in
+  CSS. Every `table/1` takes `theme`.
+- Column specs carry `:format` (`:id`, `:id_wide`, `:mono`, `:status`,
+  `:time`, `:age`, `:expiry`, `:number`): ids, serials and fingerprints
+  are monospace and cut short with the whole value as text and title
+  (one click selects it), states are badges, timestamps are compact UTC
+  with their age, an active certificate within 30 days of expiry is
+  flagged. `page_size` defaults to 50 with a 25 / 50 / 100 / 200 choice;
+  sorting replaces the previous sort instead of adding to it.
+- Timestamps are written `2026-04-27 12:30:05` in UTC everywhere
+  (telemetry rows with milliseconds), counts with thousands separators,
+  byte counts as kB / MB / GB.
+
+### Added — charts
+- `SootAdmin.Chart.line/1`: a time-series line chart rendered on the
+  server as SVG plus HTML labels, with no JavaScript. One point per
+  time bucket at the bucket's average; lines only between neighbouring
+  samples, so missing data is a gap; a min–max band for a single
+  series; UTC time axis over exactly the range; the y range stated;
+  values of every series on hover; an empty and an error state.
+- `SootAdmin.TelemetryFeed` charts the numeric columns of a stream over
+  `1h` / `6h` / `24h` / `7d` from
+  `SootTelemetry.ClickHouse.Reader.series/2` (bucketed in ClickHouse:
+  1 min / 5 min / 15 min / 1 h): one series for a selected device,
+  otherwise a series per device for the eight devices with the most
+  rows. `options/1` reads the range, columns, stream, device and row
+  limit from a page's query string and `path/3` writes them back;
+  `feed/1` renders them as links. With `stream:` the feed is about one
+  stream and the others are only counted. `loaded_at` is no longer part
+  of the feed (pass `read_at` to `feed/1`), so that an unchanged feed
+  is an unchanged assign.
+- `SootAdmin.SegmentChart.load/3`, `options/1` and `charts/1`: run the
+  SELECT `chart_spec/2` builds, as an actor and restricted to the
+  actor's tenant (`tenant_scope/2`), and draw a chart per metric in the
+  segment's own buckets. `SegmentTable.table` takes `detail_path`.
+
+### Added — device shadow
+- `SootAdmin.Shadow`: `load/3`, `panel/1`, `handle_event/4`,
+  `set_desired/5`, `clear_desired/4`, `send_command/6`. Desired next to
+  reported with the time of the last report and whether they differ,
+  from the `desired_attributes` / `reported_attributes` and the
+  `command`s the application's MQTT resources declare (read through
+  `ash_mqtt`, now an optional dependency). Setting a desired attribute
+  goes through `SootCore.Shadows.put_desired/3` as the actor; a command
+  through the application's `Mqtt.send_command/5`, for an actor who may
+  read the device and create its shadow row. Without a broker
+  connection the panel says so, commands are disabled and refused, and
+  a desired value is stored with the answer that it was not published.
+
+### Changed — installer
+- Generates `Admin.SegmentLive` at `/admin/segments/:name`; the device
+  page has the shadow panel and charts; the telemetry page shows one
+  stream at a time with charts, and keeps stream, device, range,
+  columns and row limit in its URL. The overview, the table pages and
+  the segment page refresh on a timer; table pages do it with
+  `Cinder.refresh_table(socket, id, silent: true)`, so a device that
+  enrolls or is quarantined shows without a reload.
+- Adds `@import "../../deps/soot_admin/priv/soot_admin.css";` to
+  `assets/css/app.css` after its other imports, once, and says which
+  line to add when there is no `app.css`.
+- Upgrading: delete `admin_layouts.ex`, `admin_nav.ex` and
+  `admin/*_live.ex` and run `mix soot_admin.install`; the README has
+  the steps ("Upgrading a generated project").
+
 ### Added — see the data, act on it
 - `SootAdmin.TelemetryFeed`: `load/2` and `feed/1`. Per registered
   stream: the row count, the time of the newest row and the latest rows

@@ -4,7 +4,7 @@ defmodule Mix.Tasks.SootAdmin.InstallTest do
   import Igniter.Test
 
   @live_files ~w(overview_live devices_live device_live enrollment_live
-                 certificates_live telemetry_live segments_live)
+                 certificates_live telemetry_live segments_live segment_live)
 
   defp setup_project, do: SootAdmin.Test.GeneratedAdmin.host_project()
 
@@ -79,6 +79,7 @@ defmodule Mix.Tasks.SootAdmin.InstallTest do
       assert diff =~ "Admin.TelemetryLive"
       assert diff =~ "Admin.SegmentsLive"
       assert diff =~ ~s|live("/devices/:id", Admin.DeviceLive, :show)|
+      assert diff =~ ~s|live("/segments/:name", Admin.SegmentLive, :show)|
     end
 
     test "re-running changes nothing, raises no issues and reports no differing module" do
@@ -161,7 +162,7 @@ defmodule Mix.Tasks.SootAdmin.InstallTest do
       |> Igniter.include_existing_file("lib/test_web/admin/devices_live.ex")
     end
 
-    test "adds the route of the new device page to the existing scope, and only that" do
+    test "adds the routes of the new pages to the existing scope, and only those" do
       result = Igniter.compose_task(old_project(), "soot_admin.install", [])
 
       assert result.issues == []
@@ -174,12 +175,18 @@ defmodule Mix.Tasks.SootAdmin.InstallTest do
         |> Rewrite.source!("lib/test_web/router.ex")
         |> Rewrite.Source.get(:content)
 
-      # One route more than before: seven of the operator's, plus the device page.
-      assert length(Regex.scan(~r/^\s+live[ (]/m, router)) == 8
+      assert diff =~ ~r/\+ \|\s+live\(?\s*"\/segments\/:name", Admin.SegmentLive, :show/
+
+      # Two routes more than before: seven of the operator's, plus the
+      # device page and the segment page.
+      assert length(Regex.scan(~r/^\s+live[ (]/m, router)) == 9
       assert length(Regex.scan(~r/Admin.DeviceLive/, router)) == 1
+      assert length(Regex.scan(~r/Admin.SegmentLive/, router)) == 1
 
       # inside the session block, after the operator's own route
-      assert router =~ ~r/Admin.MineLive, :index\)?\n\s+live.*Admin.DeviceLive, :show\)?\n\s+end/
+      assert router =~
+               ~r/Admin.MineLive, :index\)?\n\s+live.*Admin.DeviceLive, :show\)?\n\s+live.*Admin.SegmentLive, :show\)?\n\s+end/
+
       assert length(Regex.scan(~r/ash_authentication_live_session/, router)) == 1
       assert length(Regex.scan(~r/scope "\/admin"/, router)) == 1
     end
@@ -252,7 +259,7 @@ defmodule Mix.Tasks.SootAdmin.InstallTest do
       end)
     end
 
-    test "the sidebar lists the tabs, not the device page" do
+    test "the bar lists the tabs, not the device or segment page" do
       result =
         setup_project()
         |> Igniter.compose_task("soot_admin.install", [])
@@ -260,6 +267,48 @@ defmodule Mix.Tasks.SootAdmin.InstallTest do
       nav = diff(result, only: "lib/test_web/admin_nav.ex")
       assert nav =~ ~s|{:devices, "Devices", "/admin/devices"}|
       refute nav =~ "/admin/devices/:id"
+      refute nav =~ "/admin/segments/:name"
+    end
+
+    test "layout, bar and pages carry no styling of their own, only soot- classes" do
+      sources = SootAdmin.Test.GeneratedAdmin.install()
+
+      for {path, source} <- sources, path != "lib/test_web/router.ex" do
+        classes =
+          Regex.scan(~r/class="([^"]*)"/, source, capture: :all_but_first)
+          |> List.flatten()
+          |> Enum.flat_map(&String.split/1)
+
+        assert Enum.all?(classes, &String.starts_with?(&1, "soot-")),
+               "#{path} has classes outside the stylesheet: #{inspect(classes)}"
+      end
+
+      assert sources["lib/test_web/admin_layouts.ex"] =~ ~s|<div class="soot-admin">|
+      assert sources["lib/test_web/admin_nav.ex"] =~ ~s|<nav class="soot-bar" aria-label="Admin">|
+    end
+
+    test "table pages ask their Cinder table to load again on a timer, silently" do
+      sources = SootAdmin.Test.GeneratedAdmin.install()
+
+      for {file, table} <- [
+            {"devices_live", "soot-device-table"},
+            {"enrollment_live", "soot-enrollment-queue"},
+            {"segments_live", "soot-segments"},
+            {"certificates_live", "soot-certificate-table"}
+          ] do
+        source = Map.fetch!(sources, "lib/test_web/admin/#{file}.ex")
+        assert source =~ ~s|@table "#{table}"|
+        assert source =~ ~s|id="#{table}"|
+        assert source =~ "Cinder.refresh_table(socket, @table, silent: true)"
+        assert source =~ "Process.send_after(self(), :refresh, @refresh_ms)"
+      end
+    end
+
+    test "the device page names the application's MQTT module for the shadow panel" do
+      source = SootAdmin.Test.GeneratedAdmin.install()["lib/test_web/admin/device_live.ex"]
+      assert source =~ "@shadow [mqtt: Test.Mqtt, otp_app: :test]"
+      assert source =~ "SootAdmin.Shadow.handle_event("
+      assert source =~ "<SootAdmin.Shadow.panel shadow={@shadow}"
     end
 
     test "pages with controls run them as the signed-in user" do
@@ -309,11 +358,114 @@ defmodule Mix.Tasks.SootAdmin.InstallTest do
     test "nothing generated bypasses authorization" do
       sources = SootAdmin.Test.GeneratedAdmin.install()
 
-      assert map_size(sources) == 10
+      assert map_size(sources) == 11
 
       for {path, source} <- sources do
         refute source =~ "authorize?", "#{path} mentions authorize?"
       end
+    end
+  end
+
+  describe "stylesheet" do
+    @import_line ~s|@import "../../deps/soot_admin/priv/soot_admin.css";|
+
+    defp project_with_css(css) do
+      test_project(
+        files: %{
+          "lib/test_web/router.ex" => """
+          defmodule TestWeb.Router do
+            use TestWeb, :router
+
+            pipeline :browser do
+              plug :accepts, ["html"]
+            end
+          end
+          """,
+          "assets/css/app.css" => css
+        }
+      )
+      |> Igniter.Project.Application.create_app(Test.Application)
+      |> apply_igniter!()
+      |> Igniter.include_existing_file("lib/test_web/router.ex")
+    end
+
+    defp app_css(igniter) do
+      igniter.rewrite |> Rewrite.source!("assets/css/app.css") |> Rewrite.Source.get(:content)
+    end
+
+    test "is imported into a phx.new app.css after the other imports" do
+      css = """
+      /* See the Tailwind configuration guide */
+
+      @import "tailwindcss" source(none);
+      @source "../css";
+      @plugin "../vendor/heroicons";
+
+      .mine { color: red }
+      """
+
+      result = Igniter.compose_task(project_with_css(css), "soot_admin.install", [])
+      lines = result |> app_css() |> String.split("\n")
+
+      # cinder.install adds its two imports after the Tailwind one; ours follows them
+      imports = Enum.filter(lines, &String.starts_with?(&1, "@import"))
+      assert List.last(imports) == @import_line
+      assert hd(imports) == ~s|@import "tailwindcss" source(none);|
+
+      assert Enum.find_index(lines, &(&1 == @import_line)) <
+               Enum.find_index(lines, &(&1 == ~s|@source "../css";|))
+
+      assert List.last(lines |> Enum.reject(&(&1 == ""))) == ".mine { color: red }"
+    end
+
+    test "is put first in a stylesheet without imports" do
+      assert Mix.Tasks.SootAdmin.Install.import_stylesheet("body { margin: 0 }\n") ==
+               @import_line <> "\nbody { margin: 0 }\n"
+    end
+
+    test "is imported once: a second run leaves app.css alone" do
+      rerun =
+        project_with_css(~s|@import "tailwindcss";\n|)
+        |> Igniter.compose_task("soot_admin.install", [])
+        |> apply_igniter!()
+        |> Igniter.include_existing_file("lib/test_web/router.ex")
+        |> Igniter.compose_task("soot_admin.install", [])
+
+      assert_unchanged(rerun, "assets/css/app.css")
+    end
+
+    test "a copy of the stylesheet the operator imports instead is respected" do
+      css = ~s|@import "tailwindcss";\n@import "./soot_admin.css";\n|
+      result = Igniter.compose_task(project_with_css(css), "soot_admin.install", [])
+      refute app_css(result) =~ "deps/soot_admin"
+    end
+
+    test "without an app.css the installer says which line to add" do
+      result = Igniter.compose_task(setup_project(), "soot_admin.install", [])
+      assert Enum.any?(result.notices, &(&1 =~ @import_line))
+    end
+
+    test "the stylesheet defines every soot- class the library and the generated files use" do
+      css = File.read!("priv/soot_admin.css")
+
+      sources =
+        Path.wildcard("lib/**/*.ex")
+        |> Enum.map(&File.read!/1)
+        |> Kernel.++(Map.values(SootAdmin.Test.GeneratedAdmin.install()))
+
+      used =
+        sources
+        |> Enum.flat_map(&Regex.scan(~r/soot-[a-z][a-z0-9-]*[a-z0-9]/, &1))
+        |> List.flatten()
+        |> Enum.uniq()
+        # ids and event names, not classes
+        |> Enum.reject(
+          &(&1 =~
+              ~r/^soot-(action|flash|device-table|enrollment-queue|certificate-table|segments$|telemetry|overview|device$|segment$|shadow$|admin\.|iot)/)
+        )
+
+      missing = Enum.reject(used, &String.contains?(css, "." <> &1))
+      assert missing == [], "classes used but not in priv/soot_admin.css: #{inspect(missing)}"
     end
   end
 

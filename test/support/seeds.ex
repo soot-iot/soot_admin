@@ -9,6 +9,7 @@ defmodule SootAdmin.Test.Seeds do
 
   @resources [
     SootCore.Device,
+    SootCore.DeviceShadow,
     AshPki.Certificate,
     SootTelemetry.StreamRow,
     SootTelemetry.Schema,
@@ -36,6 +37,10 @@ defmodule SootAdmin.Test.Seeds do
       SootCore.Device,
       Map.merge(%{tenant_id: tenant_id, serial: serial, model: "sensor-1"}, Map.new(attrs))
     )
+  end
+
+  def shadow!(device, attrs \\ %{}) do
+    Ash.Seed.seed!(SootCore.DeviceShadow, Map.merge(%{device_id: device.id}, Map.new(attrs)))
   end
 
   def certificate!(subject_dn, attrs \\ %{}) do

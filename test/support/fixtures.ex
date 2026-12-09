@@ -42,3 +42,56 @@ defmodule SootAdmin.Test.Fixtures.VibrationP95Segment do
     end
   end
 end
+
+defmodule SootAdmin.Test.Fixtures.VibrationMergedSegment do
+  @moduledoc "A rollup of a per-tenant stream without a tenant dimension: every tenant merged."
+  use SootSegments.Segment.Definition
+
+  segment do
+    name :vibration_merged
+    source_stream(SootAdmin.Test.Fixtures.VibrationStream)
+    granularity(:hour)
+
+    dimensions do
+      dimension(:device_id)
+    end
+
+    metrics do
+      metric(:samples, :count)
+    end
+  end
+end
+
+defmodule SootAdmin.Test.Fixtures.AmbientStream do
+  @moduledoc "A shared stream: no tenant, no device."
+  use SootTelemetry.Stream.Definition
+
+  telemetry_stream do
+    name :ambient
+    tenant_scope(:shared)
+
+    fields do
+      field :ts, :timestamp_us, required: true
+      field :temperature, :float32
+    end
+
+    clickhouse do
+      order_by([:ts])
+    end
+  end
+end
+
+defmodule SootAdmin.Test.Fixtures.AmbientDailySegment do
+  @moduledoc false
+  use SootSegments.Segment.Definition
+
+  segment do
+    name :ambient_daily
+    source_stream(SootAdmin.Test.Fixtures.AmbientStream)
+    granularity(:day)
+
+    metrics do
+      metric(:temperature_avg, :avg, column: :temperature)
+    end
+  end
+end

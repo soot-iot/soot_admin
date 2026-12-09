@@ -14,3 +14,11 @@ config :soot_admin, TestWeb.Endpoint,
 
 config :phoenix, :json_library, Jason
 config :bcrypt_elixir, log_rounds: 1
+
+# The MQTT resources the generated device page's shadow panel reads its
+# declarations from (`config :my_app, MyApp.Mqtt, resources: [...]` in a
+# generated project; the test project's application is `:test`).
+config :test, Test.Mqtt,
+  resources: [SootAdmin.Test.Mqtt.DeviceShadow, SootAdmin.Test.Mqtt.DeviceCommands]
+
+config :soot_segments, segments: [SootAdmin.Test.Fixtures.VibrationP95Segment]

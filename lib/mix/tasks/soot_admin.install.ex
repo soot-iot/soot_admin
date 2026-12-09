@@ -14,10 +14,13 @@ defmodule Mix.Tasks.SootAdmin.Install.Docs do
     #{short_doc()}
 
     Generates a `/admin` scope in the operator's router, an admin layout
-    and sidebar component, and the LiveViews: an overview dashboard, a
-    page per table shipped by `soot_admin`, a telemetry page showing the
-    rows arriving in ClickHouse, and a page per device. Composed by
-    `mix soot.install`; can also be run standalone.
+    with a top bar, and the LiveViews: an overview dashboard, a page per
+    table shipped by `soot_admin`, a telemetry page showing the rows
+    arriving in ClickHouse with charts of their values, a page per
+    device (with its shadow and charts) and a page per segment. It also
+    imports the admin stylesheet (`deps/soot_admin/priv/soot_admin.css`)
+    into `assets/css/app.css`. Composed by `mix soot.install`; can also
+    be run standalone.
 
     The installer assumes `ash_authentication_phoenix.install` has
     already been run, so `<Web>.LiveUserAuth`, the `/sign-in` and
@@ -27,7 +30,8 @@ defmodule Mix.Tasks.SootAdmin.Install.Docs do
 
     Every page passes the signed-in user as the Ash actor, for reads
     and for the controls (quarantine, unquarantine and retire a device,
-    revoke a certificate, pause and resume a stream). The Soot
+    revoke a certificate, pause and resume a stream, set a desired
+    shadow attribute, send a device command). The Soot
     resources only answer an actor with `role: :admin` (tenant scoped
     resources also match on the actor's `tenant_id`), so the user
     resource needs those two attributes; `mix soot.install` adds them.
@@ -43,9 +47,12 @@ defmodule Mix.Tasks.SootAdmin.Install.Docs do
       * adds the `live` routes that are missing from the existing
         `/admin` scope (the block of
         `ash_authentication_live_session :soot_admin`);
+      * adds the stylesheet import to `assets/css/app.css` if it is not
+        there;
       * names every existing module that differs from what this version
         would generate. To take the current version of one, delete its
-        file and run the installer again.
+        file and run the installer again. "Upgrading a generated
+        project" in the README has the steps.
 
     [UI-SPEC](https://github.com/soot-iot/soot/blob/main/docs/UI-SPEC.md)
     in the `soot` repository describes the wider operator console.
@@ -105,7 +112,16 @@ if Code.ensure_loaded?(Igniter) do
         module: "TelemetryLive",
         nav: true
       },
-      %{id: :segments, title: "Segments", path: "/segments", module: "SegmentsLive", nav: true}
+      %{id: :segments, title: "Segments", path: "/segments", module: "SegmentsLive", nav: true},
+      %{
+        id: :segment,
+        title: "Segment",
+        path: "/segments/:name",
+        module: "SegmentLive",
+        nav: false,
+        active: :segments,
+        live_action: :show
+      }
     ]
 
     @impl Igniter.Mix.Task
@@ -127,6 +143,7 @@ if Code.ensure_loaded?(Igniter) do
       |> compose_cinder_install()
       |> warn_without_live_user_auth()
       |> add_admin_routes()
+      |> add_stylesheet()
       |> create_admin_layout()
       |> create_admin_nav()
       |> create_admin_liveviews()
@@ -277,6 +294,57 @@ if Code.ensure_loaded?(Igniter) do
       match?({:ok, _}, move_to_admin_session(zipper))
     end
 
+    # Every admin page is styled by one stylesheet that ships with the
+    # library (`priv/soot_admin.css`). It is imported into the app's CSS
+    # the way `cinder.install` imports Cinder's, after the Tailwind
+    # import when there is one; it is plain CSS and does not need
+    # Tailwind.
+    @stylesheet_import ~s|@import "../../deps/soot_admin/priv/soot_admin.css";|
+    @app_css "assets/css/app.css"
+
+    defp add_stylesheet(igniter) do
+      if Igniter.exists?(igniter, @app_css) do
+        igniter = Igniter.include_glob(igniter, @app_css)
+        source = Rewrite.source!(igniter.rewrite, @app_css)
+        content = Rewrite.Source.get(source, :content)
+
+        if String.contains?(content, "soot_admin.css") do
+          igniter
+        else
+          source = Rewrite.Source.update(source, :content, import_stylesheet(content))
+          %{igniter | rewrite: Rewrite.update!(igniter.rewrite, source)}
+        end
+      else
+        Igniter.add_notice(igniter, """
+        No #{@app_css} was found, so the admin stylesheet was not
+        imported and the admin pages will render unstyled. Add this to
+        the CSS your app serves (the path is relative to assets/css):
+
+            #{@stylesheet_import}
+        """)
+      end
+    end
+
+    # After the last `@import` line (imports have to come first in a
+    # CSS file), else at the top.
+    @doc false
+    def import_stylesheet(content) do
+      lines = String.split(content, "\n")
+
+      case lines
+           |> Enum.with_index()
+           |> Enum.filter(fn {line, _} ->
+             String.starts_with?(String.trim_leading(line), "@import")
+           end)
+           |> List.last() do
+        {_line, index} ->
+          lines |> List.insert_at(index + 1, @stylesheet_import) |> Enum.join("\n")
+
+        nil ->
+          @stylesheet_import <> "\n" <> content
+      end
+    end
+
     defp create_admin_layout(igniter) do
       web_module = Igniter.Libs.Phoenix.web_module(igniter)
       module = Module.concat([web_module, "AdminLayouts"])
@@ -287,12 +355,14 @@ if Code.ensure_loaded?(Igniter) do
         module,
         """
         @moduledoc \"\"\"
-        Layout shell used by every Soot admin LiveView.
+        The shell of every Soot admin LiveView: a slim bar across the
+        top (`#{inspect(nav)}`) and the page below it, which gets the
+        whole width and the rest of the height.
 
-        Renders the sidebar (delegated to `#{inspect(nav)}`) plus a
-        page-content slot. Operators can copy this module into their
-        own namespace and customize freely — the framework does not
-        re-touch this file once generated.
+        All styling is in the `soot-*` classes of the stylesheet that
+        `assets/css/app.css` imports from `deps/soot_admin`; see the
+        "Styling" section of the soot_admin README for how to change
+        it. This file is yours: the installer does not touch it again.
         \"\"\"
 
         use Phoenix.Component
@@ -303,9 +373,9 @@ if Code.ensure_loaded?(Igniter) do
 
         def admin_layout(assigns) do
           ~H\"\"\"
-          <div class="flex min-h-screen">
+          <div class="soot-admin">
             <#{inspect(nav)}.nav active={@active} current_user={@current_user} />
-            <main class="flex-1 p-6">
+            <main class="soot-main">
               {render_slot(@inner_block)}
             </main>
           </div>
@@ -331,10 +401,11 @@ if Code.ensure_loaded?(Igniter) do
         module,
         """
         @moduledoc \"\"\"
-        Sidebar navigation for the Soot admin LiveViews.
+        The bar across the top of the Soot admin LiveViews: the tabs,
+        the signed-in user and the sign-out link.
 
-        Edit `pages/0` to add operator-specific tabs. The framework
-        does not re-touch this file once generated.
+        Edit `pages/0` to add tabs of your own. This file is yours: the
+        installer does not touch it again.
         \"\"\"
 
         use Phoenix.Component
@@ -346,17 +417,19 @@ if Code.ensure_loaded?(Igniter) do
           assigns = assign(assigns, :pages, pages())
 
           ~H\"\"\"
-          <nav class="w-56 bg-gray-100 p-4 flex flex-col">
-            <h1 class="font-bold mb-4">Soot Admin</h1>
-            <ul class="flex-1">
-              <li :for={{id, label, href} <- @pages} class="mb-1">
-                <.link navigate={href} class={if @active == id, do: "font-bold", else: ""}>
-                  {label}
-                </.link>
-              </li>
-            </ul>
-            <div :if={@current_user} class="text-sm">
-              <p :if={Map.get(@current_user, :email)}>{Map.get(@current_user, :email)}</p>
+          <nav class="soot-bar" aria-label="Admin">
+            <span class="soot-bar-title">Soot Admin</span>
+            <div class="soot-nav">
+              <.link
+                :for={{id, label, href} <- @pages}
+                navigate={href}
+                aria-current={if @active == id, do: "page"}
+              >
+                {label}
+              </.link>
+            </div>
+            <div :if={@current_user} class="soot-bar-user">
+              <span :if={Map.get(@current_user, :email)}>{Map.get(@current_user, :email)}</span>
               <.link href="/sign-out">Sign out</.link>
             </div>
           </nav>
@@ -364,8 +437,8 @@ if Code.ensure_loaded?(Igniter) do
         end
 
         @doc \"\"\"
-        Pages rendered in the sidebar. Append to this list to add
-        operator-specific admin tabs.
+        The tabs of the bar: `{id, label, path}`. A page says which one
+        it belongs to with the `active` attribute of the layout.
         \"\"\"
         def pages do
           [
@@ -379,14 +452,20 @@ if Code.ensure_loaded?(Igniter) do
     defp create_admin_liveviews(igniter) do
       web_module = Igniter.Libs.Phoenix.web_module(igniter)
 
+      names = %{
+        web: web_module,
+        mqtt: Igniter.Project.Module.module_name(igniter, "Mqtt"),
+        app: Igniter.Project.Application.app_name(igniter)
+      }
+
       Enum.reduce(@admin_pages, igniter, fn page, igniter ->
         module = Module.concat([web_module, "Admin", page.module])
-        create_web_module(igniter, module, liveview(page, web_module))
+        create_web_module(igniter, module, liveview(page, names))
       end)
     end
 
     # The whole body of a page module.
-    defp liveview(page, web_module) do
+    defp liveview(page, %{web: web_module} = names) do
       layouts = Module.concat([web_module, "AdminLayouts"])
       live_user_auth = Module.concat([web_module, "LiveUserAuth"])
 
@@ -406,7 +485,7 @@ if Code.ensure_loaded?(Igniter) do
 
       import #{inspect(layouts)}
 
-      #{String.trim(callbacks(page.id, page.title))}
+      #{String.trim(callbacks(page.id, page.title, names))}
 
       def render(assigns) do
         ~H\"\"\"
@@ -418,54 +497,114 @@ if Code.ensure_loaded?(Igniter) do
       """
     end
 
-    defp moduledoc(:overview),
-      do: "Overview tab in the Soot admin UI: fleet counts and recent uploads."
+    defp moduledoc(:overview) do
+      """
+      Overview tab in the Soot admin UI: fleet counts and recent uploads,
+      read again every ten seconds.
+      """
+      |> String.trim()
+    end
 
-    defp moduledoc(:devices),
-      do: "Devices tab in the Soot admin UI. A serial links to the device's page."
+    defp moduledoc(:devices) do
+      """
+      Devices tab in the Soot admin UI. A serial links to the device's
+      page. The table loads its rows again every ten seconds, keeping
+      filters, sorting and the page.
+      """
+      |> String.trim()
+    end
 
     defp moduledoc(:device) do
       """
-      One device in the Soot admin UI: attributes and state, certificates,
-      ingest sessions and latest telemetry rows, refreshed every few
-      seconds, with the controls to quarantine, unquarantine and retire
-      the device and to revoke a certificate (`SootAdmin.Actions`).
+      One device in the Soot admin UI: attributes and state, shadow
+      (desired next to reported, set a desired attribute, send a
+      command), certificates, ingest sessions, and per telemetry stream
+      charts and the latest rows, refreshed every few seconds. The
+      controls quarantine, unquarantine and retire the device and revoke
+      a certificate (`SootAdmin.Actions`); the shadow controls are
+      `SootAdmin.Shadow`.
+
+      The chart range and columns are in the URL (`?range=6h&cols=...`).
       """
       |> String.trim()
     end
 
-    defp moduledoc(:enrollment),
-      do: "Enrollment tab in the Soot admin UI: devices that have not enrolled yet."
+    defp moduledoc(:enrollment) do
+      """
+      Enrollment tab in the Soot admin UI: devices that have not enrolled
+      yet. The table loads its rows again every ten seconds.
+      """
+      |> String.trim()
+    end
 
-    defp moduledoc(:certificates),
-      do: "Certificates tab in the Soot admin UI, with Revoke on each active certificate."
+    defp moduledoc(:certificates) do
+      """
+      Certificates tab in the Soot admin UI, with Revoke on each active
+      certificate. The table loads its rows again after an action and
+      every ten seconds.
+      """
+      |> String.trim()
+    end
 
     defp moduledoc(:telemetry) do
       """
-      Telemetry tab in the Soot admin UI: per stream, the row count, the
-      newest row and the latest rows from ClickHouse, refreshed every few
-      seconds and filterable by device (`?device=<id>`), with Pause and
-      Resume on each stream.
+      Telemetry tab in the Soot admin UI: one stream at a time, with its
+      row count, newest row, charts of its numeric columns over a time
+      range and its latest rows from ClickHouse, refreshed every few
+      seconds, with Pause and Resume on the stream.
+
+      The stream, device filter, chart range, charted columns and row
+      limit are in the URL
+      (`?stream=cpu&device=<id>&range=6h&cols=cpu.load_1m&rows=200`).
       """
       |> String.trim()
     end
 
-    defp moduledoc(:segments), do: "Segments tab in the Soot admin UI."
-
-    defp callbacks(:overview, title) do
+    defp moduledoc(:segments) do
       """
+      Segments tab in the Soot admin UI. A segment's name links to its
+      charts.
+      """
+      |> String.trim()
+    end
+
+    defp moduledoc(:segment) do
+      """
+      One segment in the Soot admin UI: a chart per metric of its rollup
+      (`SootAdmin.SegmentChart`), refreshed every ten seconds. The range
+      and the metrics shown are in the URL (`?range=24h&metrics=...`).
+      """
+      |> String.trim()
+    end
+
+    defp callbacks(:overview, title, _names) do
+      """
+      @refresh_ms 10_000
+
       def mount(_params, _session, socket) do
-        {:ok,
-         socket
-         |> assign(:page_title, #{inspect(title)})
-         |> assign(:summary, SootAdmin.Overview.load(socket.assigns.current_user))}
+        if connected?(socket), do: Process.send_after(self(), :refresh, @refresh_ms)
+        {:ok, socket |> assign(:page_title, #{inspect(title)}) |> load()}
+      end
+
+      def handle_info(:refresh, socket) do
+        socket = load(socket)
+        Process.send_after(self(), :refresh, @refresh_ms)
+        {:noreply, socket}
+      end
+
+      defp load(socket) do
+        assign(socket, :summary, SootAdmin.Overview.load(socket.assigns.current_user))
       end
       """
     end
 
-    defp callbacks(:certificates, title) do
+    defp callbacks(:certificates, title, _names) do
       """
+      @refresh_ms 10_000
+      @table "soot-certificate-table"
+
       def mount(_params, _session, socket) do
+        if connected?(socket), do: Process.send_after(self(), :refresh, @refresh_ms)
         {:ok, socket |> assign(:page_title, #{inspect(title)}) |> SootAdmin.Actions.init()}
       end
 
@@ -478,17 +617,24 @@ if Code.ensure_loaded?(Igniter) do
         # The table loads its own rows; have it load them again once an
         # action ran.
         if event == "soot_admin:run" do
-          {:noreply, Cinder.refresh_table(socket, "soot-certificate-table")}
+          {:noreply, Cinder.refresh_table(socket, @table)}
         else
           {:noreply, socket}
         end
       end
+
+      # Over time: the same, without the table's loading state.
+      def handle_info(:refresh, socket) do
+        Process.send_after(self(), :refresh, @refresh_ms)
+        {:noreply, Cinder.refresh_table(socket, @table, silent: true)}
+      end
       """
     end
 
-    defp callbacks(:telemetry, title) do
+    defp callbacks(:telemetry, title, _names) do
       """
       @refresh_ms 5_000
+      @path "/admin/telemetry"
 
       def mount(_params, _session, socket) do
         if connected?(socket), do: Process.send_after(self(), :refresh, @refresh_ms)
@@ -496,17 +642,18 @@ if Code.ensure_loaded?(Igniter) do
         {:ok,
          socket
          |> assign(:page_title, #{inspect(title)})
-         |> assign(:device_id, nil)
+         |> assign(:feed_options, [])
          |> SootAdmin.Actions.init()}
       end
 
       def handle_params(params, _uri, socket) do
-        {:noreply, socket |> assign(:device_id, params["device"]) |> load()}
+        {:noreply,
+         socket |> assign(:feed_options, SootAdmin.TelemetryFeed.options(params)) |> load()}
       end
 
       def handle_event("filter", %{"device" => device}, socket) do
-        query = if device == "", do: "", else: "?" <> URI.encode_query(device: device)
-        {:noreply, push_patch(socket, to: "/admin/telemetry" <> query)}
+        to = SootAdmin.TelemetryFeed.path(@path, socket.assigns.feed, device: device)
+        {:noreply, push_patch(socket, to: to)}
       end
 
       def handle_event("soot_admin:" <> _ = event, params, socket) do
@@ -526,20 +673,26 @@ if Code.ensure_loaded?(Igniter) do
         {:noreply, socket}
       end
 
+      # One stream at a time: the one named in the URL, else the first.
       defp load(socket) do
-        feed =
-          SootAdmin.TelemetryFeed.load(socket.assigns.current_user,
-            device_id: socket.assigns.device_id
-          )
+        options = Keyword.put_new(socket.assigns.feed_options, :stream, :first)
 
-        assign(socket, :feed, feed)
+        socket
+        |> assign(:feed, SootAdmin.TelemetryFeed.load(socket.assigns.current_user, options))
+        |> assign(:read_at, DateTime.utc_now())
       end
       """
     end
 
-    defp callbacks(:device, title) do
+    defp callbacks(:device, title, names) do
       """
       @refresh_ms 5_000
+
+      # The application's MQTT module (`mix soot.install` generates it)
+      # and where its resources are configured: what the shadow panel
+      # reads the declared attributes and commands from. Without that
+      # module the panel shows the stored shadow and no controls.
+      @shadow [mqtt: #{inspect(names.mqtt)}, otp_app: #{inspect(names.app)}]
 
       def mount(%{"id" => id}, _session, socket) do
         if connected?(socket), do: Process.send_after(self(), :refresh, @refresh_ms)
@@ -548,14 +701,31 @@ if Code.ensure_loaded?(Igniter) do
          socket
          |> assign(:page_title, #{inspect(title)})
          |> assign(:device_id, id)
-         |> SootAdmin.Actions.init()
-         |> load()}
+         |> assign(:feed_options, [])
+         |> SootAdmin.Actions.init()}
+      end
+
+      def handle_params(params, _uri, socket) do
+        options = params |> SootAdmin.TelemetryFeed.options() |> Keyword.take([:range, :columns])
+        {:noreply, socket |> assign(:feed_options, options) |> load()}
       end
 
       def handle_event("soot_admin:" <> _ = event, params, socket) do
         socket =
           SootAdmin.Actions.handle_event(socket, event, params,
             actor: socket.assigns.current_user
+          )
+
+        {:noreply, load(socket)}
+      end
+
+      def handle_event("soot_shadow:" <> _ = event, params, socket) do
+        socket =
+          SootAdmin.Shadow.handle_event(
+            socket,
+            event,
+            params,
+            [actor: socket.assigns.current_user, device_id: socket.assigns.device_id] ++ @shadow
           )
 
         {:noreply, load(socket)}
@@ -570,19 +740,80 @@ if Code.ensure_loaded?(Igniter) do
       end
 
       defp load(socket) do
-        detail = SootAdmin.DeviceDetail.load(socket.assigns.current_user, socket.assigns.device_id)
-        assign(socket, :detail, detail)
+        user = socket.assigns.current_user
+
+        detail =
+          SootAdmin.DeviceDetail.load(user, socket.assigns.device_id, socket.assigns.feed_options)
+
+        socket
+        |> assign(:detail, detail)
+        |> assign(:shadow, SootAdmin.Shadow.load(user, detail.device, @shadow))
+        |> assign(:read_at, DateTime.utc_now())
       end
       """
     end
 
-    defp callbacks(_id, title) do
+    defp callbacks(:segment, title, _names) do
       """
-      def mount(_params, _session, socket) do
-        {:ok, assign(socket, :page_title, #{inspect(title)})}
+      @refresh_ms 10_000
+
+      def mount(%{"name" => name}, _session, socket) do
+        if connected?(socket), do: Process.send_after(self(), :refresh, @refresh_ms)
+
+        {:ok,
+         socket
+         |> assign(:page_title, #{inspect(title)})
+         |> assign(:segment, name)
+         |> assign(:chart_options, [])}
+      end
+
+      def handle_params(params, _uri, socket) do
+        {:noreply,
+         socket |> assign(:chart_options, SootAdmin.SegmentChart.options(params)) |> load()}
+      end
+
+      def handle_info(:refresh, socket) do
+        socket = load(socket)
+        Process.send_after(self(), :refresh, @refresh_ms)
+        {:noreply, socket}
+      end
+
+      defp load(socket) do
+        chart =
+          SootAdmin.SegmentChart.load(
+            socket.assigns.current_user,
+            socket.assigns.segment,
+            socket.assigns.chart_options
+          )
+
+        socket |> assign(:chart, chart) |> assign(:read_at, DateTime.utc_now())
       end
       """
     end
+
+    # A page that is one Cinder table: the table loads its own rows, so
+    # "refresh" means asking it to load them again.
+    defp callbacks(id, title, _names) do
+      """
+      @refresh_ms 10_000
+      @table #{inspect(table_id(id))}
+
+      def mount(_params, _session, socket) do
+        if connected?(socket), do: Process.send_after(self(), :refresh, @refresh_ms)
+        {:ok, assign(socket, :page_title, #{inspect(title)})}
+      end
+
+      # Keeps filters, sorting and the page, and shows no loading state.
+      def handle_info(:refresh, socket) do
+        Process.send_after(self(), :refresh, @refresh_ms)
+        {:noreply, Cinder.refresh_table(socket, @table, silent: true)}
+      end
+      """
+    end
+
+    defp table_id(:devices), do: "soot-device-table"
+    defp table_id(:enrollment), do: "soot-enrollment-queue"
+    defp table_id(:segments), do: "soot-segments"
 
     # Generated files are the operator's to edit, so an existing module
     # is left alone (and `Igniter.create_new_file/3` would otherwise
@@ -632,14 +863,19 @@ if Code.ensure_loaded?(Igniter) do
 
     defp body(:overview) do
       """
-          <h2 class="text-2xl mb-4">Overview</h2>
           <SootAdmin.Overview.dashboard summary={@summary} device_path="/admin/devices" />
       """
     end
 
     defp body(:devices) do
       """
-          <SootAdmin.DeviceTable.table actor={@current_user} detail_path="/admin/devices" />
+          <div class="soot-fill">
+            <SootAdmin.DeviceTable.table
+              actor={@current_user}
+              id="soot-device-table"
+              detail_path="/admin/devices"
+            />
+          </div>
       """
     end
 
@@ -647,13 +883,26 @@ if Code.ensure_loaded?(Igniter) do
       """
           <SootAdmin.Actions.flash flash={@flash} />
           <SootAdmin.Actions.confirmation pending={@pending_action} />
-          <SootAdmin.DeviceDetail.detail detail={@detail} back_path="/admin/devices" />
+          <SootAdmin.DeviceDetail.detail
+            detail={@detail}
+            back_path="/admin/devices"
+            path={"/admin/devices/" <> @device_id}
+            read_at={@read_at}
+          >
+            <SootAdmin.Shadow.panel shadow={@shadow} now={@read_at} />
+          </SootAdmin.DeviceDetail.detail>
       """
     end
 
     defp body(:enrollment) do
       """
-          <SootAdmin.EnrollmentQueue.table actor={@current_user} detail_path="/admin/devices" />
+          <div class="soot-fill">
+            <SootAdmin.EnrollmentQueue.table
+              actor={@current_user}
+              id="soot-enrollment-queue"
+              detail_path="/admin/devices"
+            />
+          </div>
       """
     end
 
@@ -661,25 +910,44 @@ if Code.ensure_loaded?(Igniter) do
       """
           <SootAdmin.Actions.flash flash={@flash} />
           <SootAdmin.Actions.confirmation pending={@pending_action} />
-          <SootAdmin.CertificateTable.table
-            actor={@current_user}
-            id="soot-certificate-table"
-            actions
-          />
+          <div class="soot-fill">
+            <SootAdmin.CertificateTable.table actor={@current_user} id="soot-certificate-table" actions />
+          </div>
       """
     end
 
     defp body(:telemetry) do
       """
-          <h2 class="text-2xl mb-4">Telemetry</h2>
           <SootAdmin.Actions.flash flash={@flash} />
-          <SootAdmin.TelemetryFeed.feed feed={@feed} device_path="/admin/devices" />
+          <SootAdmin.TelemetryFeed.feed
+            feed={@feed}
+            path="/admin/telemetry"
+            device_path="/admin/devices"
+            read_at={@read_at}
+          />
       """
     end
 
     defp body(:segments) do
       """
-          <SootAdmin.SegmentTable.table actor={@current_user} />
+          <div class="soot-fill">
+            <SootAdmin.SegmentTable.table
+              actor={@current_user}
+              id="soot-segments"
+              detail_path="/admin/segments"
+            />
+          </div>
+      """
+    end
+
+    defp body(:segment) do
+      """
+          <SootAdmin.SegmentChart.charts
+            chart={@chart}
+            path={"/admin/segments/" <> @segment}
+            back_path="/admin/segments"
+            read_at={@read_at}
+          />
       """
     end
 
@@ -694,16 +962,21 @@ if Code.ensure_loaded?(Igniter) do
 
         /admin/             Overview (fleet counts, recent ingest sessions)
         /admin/devices      Device table; a serial opens the device's page
-        /admin/devices/:id  One device: state, certificates, uploads, latest rows;
+        /admin/devices/:id  One device: state, shadow (desired/reported, set, commands),
+                            certificates, uploads, charts and latest rows per stream;
                             quarantine / unquarantine / retire, revoke a certificate
         /admin/enrollment   Pending enrollment queue
         /admin/certificates Certificate table, with Revoke
-        /admin/telemetry    Rows arriving in ClickHouse, per stream; pause / resume
-        /admin/segments     Segment table
+        /admin/telemetry    One stream at a time: charts over 1h/6h/24h/7d and the
+                            latest rows from ClickHouse; pause / resume
+        /admin/segments     Segment table; a name opens the segment's charts
+        /admin/segments/:name  One segment: a chart per metric of its rollup
 
       The generated modules are <Web>.AdminLayouts, <Web>.AdminNav and
       one <Web>.Admin.*Live per page. Edit them freely: the installer
-      never rewrites one that exists.
+      never rewrites one that exists. Their look is the stylesheet
+      imported into assets/css/app.css from deps/soot_admin; the
+      "Styling" section of the soot_admin README says how to change it.
       """)
     end
   end

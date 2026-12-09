@@ -34,7 +34,7 @@ defmodule SootAdmin.DeviceDetail do
 
   require Ash.Query
 
-  alias SootAdmin.{Actions, Devices, Format, TelemetryFeed}
+  alias SootAdmin.{Actions, Devices, Format, TelemetryFeed, UI}
 
   @default_sessions 20
   @default_rows 10
@@ -65,6 +65,10 @@ defmodule SootAdmin.DeviceDetail do
 
     * `:sessions` — how many ingest sessions to list. Default #{@default_sessions}.
     * `:rows` — telemetry rows per stream. Default #{@default_rows}.
+    * `:range`, `:columns`, `:charts`, `:now` — the charts of the
+      device's telemetry, as in `SootAdmin.TelemetryFeed.load/2`
+      (`SootAdmin.TelemetryFeed.options/1` reads `:range` and
+      `:columns` from a page's query parameters).
 
   `certificates` and `sessions` are `nil` when the actor may read the
   device but not those.
@@ -82,10 +86,14 @@ defmodule SootAdmin.DeviceDetail do
           certificates: certificates(device, actor),
           sessions: sessions(device, actor, Keyword.get(opts, :sessions, @default_sessions)),
           telemetry:
-            TelemetryFeed.load(actor,
-              device_id: device.id,
-              limit: Keyword.get(opts, :rows, @default_rows),
-              device_options: false
+            TelemetryFeed.load(
+              actor,
+              [
+                device_id: device.id,
+                limit: Keyword.get(opts, :rows, @default_rows),
+                device_options: false,
+                fixed: [:stream, :device, :limit]
+              ] ++ Keyword.take(opts, [:range, :columns, :charts, :now])
             )
         }
     end
@@ -148,14 +156,24 @@ defmodule SootAdmin.DeviceDetail do
   attr :back_path, :string, default: nil, doc: "Path of the device list, for a link back."
   attr :actions, :boolean, default: true, doc: "Show the `SootAdmin.Actions` controls."
 
+  attr :path, :string,
+    default: nil,
+    doc: "The page's own path, for the chart range and column links of the telemetry."
+
+  attr :read_at, :any, default: nil, doc: "When the detail was read; shown when given."
+
+  slot :inner_block, doc: "Rendered among the panels, after the attributes (a shadow panel)."
+
   @doc "Render the device returned by `load/3`."
   def detail(%{detail: %{device: nil}} = assigns) do
     ~H"""
     <div id={@id}>
-      <.link :if={@back_path} navigate={@back_path}>All devices</.link>
-      <p id={"#{@id}-not-found"}>
+      <UI.toolbar>
+        <.link :if={@back_path} navigate={@back_path}>All devices</.link>
+      </UI.toolbar>
+      <UI.empty id={"#{@id}-not-found"}>
         No device {@detail.device_id} is visible to this user.
-      </p>
+      </UI.empty>
     </div>
     """
   end
@@ -165,131 +183,163 @@ defmodule SootAdmin.DeviceDetail do
       assigns
       |> assign(:device, assigns.detail.device)
       |> assign(:attributes, @attributes)
+      |> assign(:now, assigns.read_at || DateTime.utc_now())
 
     ~H"""
-    <div id={@id}>
-      <.link :if={@back_path} navigate={@back_path}>All devices</.link>
-      <h2 class="text-2xl mb-2">
-        {@device.serial}
-        <span id={"#{@id}-state"} class="text-base">{@device.state}</span>
-      </h2>
+    <div id={@id} class="soot-device">
+      <UI.toolbar>
+        <.link :if={@back_path} navigate={@back_path}>All devices</.link>
+        <h2 class="soot-title soot-mono">{@device.serial}</h2>
+        <UI.status id={"#{@id}-state"} value={@device.state} />
+        <div :if={@actions} id={"#{@id}-actions"} class="soot-field">
+          <Actions.button
+            :if={@device.state in [:operational, :bootstrapped]}
+            kind="device"
+            action="quarantine"
+            id={@device.id}
+          />
+          <Actions.button
+            :if={@device.state == :quarantined}
+            kind="device"
+            action="unquarantine"
+            id={@device.id}
+          />
+          <Actions.button
+            :if={@device.state in [:operational, :bootstrapped, :quarantined]}
+            kind="device"
+            action="retire"
+            id={@device.id}
+            name={@device.serial}
+          />
+        </div>
+        <:actions>
+          <span class="soot-muted soot-small">
+            <span :if={@read_at}>read {Format.time(@read_at)} · </span>times in UTC
+          </span>
+        </:actions>
+      </UI.toolbar>
 
-      <div :if={@actions} id={"#{@id}-actions"} class="mb-4">
-        <Actions.button
-          :if={@device.state in [:operational, :bootstrapped]}
-          kind="device"
-          action="quarantine"
-          id={@device.id}
-        />
-        <Actions.button
-          :if={@device.state == :quarantined}
-          kind="device"
-          action="unquarantine"
-          id={@device.id}
-        />
-        <Actions.button
-          :if={@device.state in [:operational, :bootstrapped, :quarantined]}
-          kind="device"
-          action="retire"
-          id={@device.id}
-          name={@device.serial}
-        />
-      </div>
+      <div class="soot-grid">
+        <UI.panel title="Device">
+          <dl id={"#{@id}-attributes"} class="soot-kv">
+            <%= for {field, label} <- @attributes, Map.has_key?(@device, field) do %>
+              <dt>{label}</dt>
+              <dd id={"#{@id}-attr-#{field}"}>
+                <.attribute field={field} value={Map.get(@device, field)} now={@now} />
+              </dd>
+            <% end %>
+          </dl>
+        </UI.panel>
 
-      <dl id={"#{@id}-attributes"} class="grid grid-cols-[max-content_1fr] gap-x-4 mb-6">
-        <%= for {field, label} <- @attributes, Map.has_key?(@device, field) do %>
-          <dt class="text-gray-600">{label}</dt>
-          <dd id={"#{@id}-attr-#{field}"}>{Format.value(Map.get(@device, field))}</dd>
-        <% end %>
-      </dl>
+        {render_slot(@inner_block)}
 
-      <h3 class="text-lg font-bold mb-2">Certificates</h3>
-      <p :if={@detail.certificates == nil} id={"#{@id}-certificates-unavailable"}>
-        Not available to this user.
-      </p>
-      <p :if={@detail.certificates == []} id={"#{@id}-certificates-empty"}>
-        This device has no certificate on file.
-      </p>
-      <table
-        :if={@detail.certificates not in [nil, []]}
-        id={"#{@id}-certificates"}
-        class="text-sm mb-6"
-      >
-        <thead>
-          <tr>
-            <th class="text-left pr-4">Role</th>
-            <th class="text-left pr-4">Subject</th>
-            <th class="text-left pr-4">Status</th>
-            <th class="text-left pr-4">Expires</th>
-            <th class="text-left pr-4">Revoked</th>
-            <th class="text-left pr-4">Fingerprint</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            :for={%{role: role, certificate: certificate} <- @detail.certificates}
-            id={"#{@id}-certificate-#{role}"}
+        <UI.panel title="Certificates" wide flush={@detail.certificates not in [nil, []]}>
+          <UI.empty :if={@detail.certificates == nil} id={"#{@id}-certificates-unavailable"}>
+            Not available to this user.
+          </UI.empty>
+          <UI.empty :if={@detail.certificates == []} id={"#{@id}-certificates-empty"}>
+            This device has no certificate on file.
+          </UI.empty>
+          <UI.data_table
+            :if={@detail.certificates not in [nil, []]}
+            id={"#{@id}-certificates"}
+            rows={@detail.certificates}
+            row_id={&"#{@id}-certificate-#{&1.role}"}
           >
-            <td class="pr-4">{role}</td>
-            <td class="pr-4">{certificate.subject_dn}</td>
-            <td class="pr-4">{certificate.status}</td>
-            <td class="pr-4">{Format.value(certificate.not_after)}</td>
-            <td class="pr-4">
-              <span :if={certificate.revoked_at}>
-                {Format.value(certificate.revoked_at)} ({certificate.revocation_reason})
+            <:col :let={entry} label="Role">{entry.role}</:col>
+            <:col :let={entry} label="Status">
+              <UI.status value={entry.certificate.status} />
+            </:col>
+            <:col :let={entry} label="Expires">
+              <UI.expiry
+                value={entry.certificate.not_after}
+                now={@now}
+                active={entry.certificate.status == :active}
+              />
+            </:col>
+            <:col :let={entry} label="Revoked">
+              <span :if={entry.certificate.revoked_at}>
+                {Format.time(entry.certificate.revoked_at)} ({entry.certificate.revocation_reason})
               </span>
-            </td>
-            <td class="pr-4">{certificate.fingerprint}</td>
-            <td>
+            </:col>
+            <:col :let={entry} label="Subject">
+              <span class="soot-clip" title={entry.certificate.subject_dn}>
+                {entry.certificate.subject_dn}
+              </span>
+            </:col>
+            <:col :let={entry} label="Fingerprint">
+              <UI.id value={entry.certificate.fingerprint} width={:wide} />
+            </:col>
+            <:col :let={entry} label="" class="soot-actions">
               <Actions.button
-                :if={@actions and certificate.status == :active}
+                :if={@actions and entry.certificate.status == :active}
                 kind="certificate"
                 action="revoke"
-                id={certificate.id}
-                name={certificate.subject_dn}
+                id={entry.certificate.id}
+                name={entry.certificate.subject_dn}
               />
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            </:col>
+          </UI.data_table>
+        </UI.panel>
 
-      <h3 class="text-lg font-bold mb-2">Ingest sessions</h3>
-      <p :if={@detail.sessions == nil} id={"#{@id}-sessions-unavailable"}>
-        Not available to this user.
-      </p>
-      <p :if={@detail.sessions == []} id={"#{@id}-sessions-empty"}>
-        This device has not uploaded anything yet.
-      </p>
-      <table :if={@detail.sessions not in [nil, []]} id={"#{@id}-sessions"} class="text-sm mb-6">
-        <thead>
-          <tr>
-            <th class="text-left pr-4">Stream</th>
-            <th class="text-left pr-4">Last batch</th>
-            <th class="text-left pr-4">Batches</th>
-            <th class="text-left pr-4">Bytes</th>
-            <th class="text-left pr-4">Sequence high water</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr :for={session <- @detail.sessions}>
-            <td class="pr-4">{session.stream_name}</td>
-            <td class="pr-4">{Format.value(session.last_batch_at)}</td>
-            <td class="pr-4">{session.batch_count}</td>
-            <td class="pr-4">{session.byte_count}</td>
-            <td class="pr-4">{Format.value(Map.get(session, :sequence_high_water))}</td>
-          </tr>
-        </tbody>
-      </table>
+        <UI.panel title="Ingest sessions" flush={@detail.sessions not in [nil, []]}>
+          <UI.empty :if={@detail.sessions == nil} id={"#{@id}-sessions-unavailable"}>
+            Not available to this user.
+          </UI.empty>
+          <UI.empty :if={@detail.sessions == []} id={"#{@id}-sessions-empty"}>
+            This device has not uploaded anything yet.
+          </UI.empty>
+          <UI.data_table
+            :if={@detail.sessions not in [nil, []]}
+            id={"#{@id}-sessions"}
+            rows={@detail.sessions}
+          >
+            <:col :let={session} label="Stream">{session.stream_name}</:col>
+            <:col :let={session} label="Last batch">
+              <UI.time value={session.last_batch_at} now={@now} />
+            </:col>
+            <:col :let={session} label="Batches" class="soot-num">
+              {Format.count(session.batch_count)}
+            </:col>
+            <:col :let={session} label="Bytes" class="soot-num">
+              {Format.bytes(session.byte_count)}
+            </:col>
+            <:col :let={session} label="Sequence high water" class="soot-num">
+              {Format.value(Map.get(session, :sequence_high_water))}
+            </:col>
+          </UI.data_table>
+        </UI.panel>
+      </div>
 
-      <h3 class="text-lg font-bold mb-2">Latest telemetry</h3>
       <TelemetryFeed.feed
         feed={@detail.telemetry}
         id={"#{@id}-telemetry"}
+        path={@path}
         filter={false}
         actions={false}
       />
     </div>
     """
   end
+
+  attr :field, :atom, required: true
+  attr :value, :any, required: true
+  attr :now, :any, required: true
+
+  defp attribute(%{field: field} = assigns) when field in [:id, :tenant_id, :batch_id] do
+    ~H"""
+    <UI.id value={@value} width={:full} />
+    """
+  end
+
+  defp attribute(%{field: :serial} = assigns), do: ~H(<span class="soot-mono">{@value}</span>)
+  defp attribute(%{field: :state} = assigns), do: ~H"<UI.status value={@value} />"
+
+  defp attribute(%{value: %DateTime{}} = assigns) do
+    ~H"""
+    <UI.time value={@value} now={@now} />
+    """
+  end
+
+  defp attribute(assigns), do: ~H"{Format.value(@value)}"
 end

@@ -304,7 +304,7 @@
 }
 
 .soot-id-wide {
-  max-width: 17ch;
+  max-width: 14ch;
 }
 
 .soot-id-full {
@@ -653,7 +653,7 @@
 
 .soot-clip {
   display: inline-block;
-  max-width: 32ch;
+  max-width: 28ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

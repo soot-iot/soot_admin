@@ -158,7 +158,7 @@ defmodule SootAdmin.UI do
 
   @doc """
   An id, serial number or fingerprint in monospace. `:short` shows
-  about eight characters, `:wide` sixteen, `:full` all of it. The whole
+  about eight characters, `:wide` thirteen, `:full` all of it. The whole
   value is the element's title and its text, so one click selects it.
   """
   def id(%{value: nil} = assigns), do: ~H(<span class="soot-muted">—</span>)

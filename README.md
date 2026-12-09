@@ -297,7 +297,7 @@ DeviceTable.table(assigns)   # Phoenix component wrapping Cinder.collection
 
 `table/1` renders exactly the columns in `column_specs/0`, with those
 labels, filters and sort flags. A column's `:format` says how its cell
-is shown: `:id` / `:id_wide` (monospace, cut to about 8 / 16
+is shown: `:id` / `:id_wide` (monospace, cut to about 8 / 13
 characters; the whole value is the cell's text and its title, so it
 shows on hover and one click selects it for copying), `:mono`,
 `:status` (a badge: a coloured dot and the word), `:time` (UTC,

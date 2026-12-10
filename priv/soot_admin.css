@@ -810,10 +810,25 @@
   position: relative;
 }
 
+.soot-cinder-size .soot-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.soot-cinder-size .soot-button svg {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+}
+
+/* opens upwards: the page controls are at the bottom of the window */
 .soot-cinder-size-menu {
   position: absolute;
+  top: auto;
   bottom: 100%;
   right: 0;
+  margin: 0 0 2px;
   z-index: 20;
   background: var(--soot-bg);
   border: 1px solid var(--soot-border);

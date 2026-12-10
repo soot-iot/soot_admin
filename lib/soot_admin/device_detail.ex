@@ -25,7 +25,9 @@ defmodule SootAdmin.DeviceDetail do
 
   `detail/1` shows the controls the device's state allows
   (`SootAdmin.Actions`): Quarantine while operational or bootstrapped,
-  Unquarantine while quarantined, Retire until retired, and Revoke on
+  Unquarantine while quarantined (back to operational for a device that
+  has enrolled, to bootstrapped for one that has not), Retire until
+  retired, and Revoke on
   each certificate that is still active. The LiveView handles their
   `soot_admin:` events.
   """

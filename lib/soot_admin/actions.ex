@@ -62,7 +62,7 @@ defmodule SootAdmin.Actions do
     {"device", "unquarantine"} => %{
       action: :unquarantine,
       label: "Unquarantine",
-      done: "back in operation"
+      done: "released from quarantine"
     },
     {"device", "retire"} => %{
       action: :retire,

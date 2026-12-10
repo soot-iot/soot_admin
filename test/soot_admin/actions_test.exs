@@ -73,7 +73,7 @@ defmodule SootAdmin.ActionsTest do
 
       assert state(device) == :quarantined
 
-      assert {:ok, "Device A-1 back in operation."} =
+      assert {:ok, "Device A-1 released from quarantine."} =
                Actions.run(admin, params("device", "unquarantine", device.id))
 
       assert {:ok, "Device A-1 retired."} =
@@ -81,6 +81,24 @@ defmodule SootAdmin.ActionsTest do
 
       assert state(device) == :retired
       assert cert(certificate).status == :revoked
+    end
+
+    test "unquarantine returns a device to the state it was quarantined in", ctx do
+      # One that has not enrolled is not made operational: it has no
+      # operational certificate and still has to enroll.
+      waiting = Seeds.device!(ctx.admin.tenant_id, "B-1", state: :bootstrapped)
+
+      assert {:ok, _} = Actions.run(ctx.admin, params("device", "quarantine", waiting.id))
+      assert state(waiting) == :quarantined
+
+      assert {:ok, "Device B-1 released from quarantine."} =
+               Actions.run(ctx.admin, params("device", "unquarantine", waiting.id))
+
+      assert state(waiting) == :bootstrapped
+
+      assert {:ok, _} = Actions.run(ctx.admin, params("device", "quarantine", ctx.device.id))
+      assert {:ok, _} = Actions.run(ctx.admin, params("device", "unquarantine", ctx.device.id))
+      assert state(ctx.device) == :operational
     end
 
     test "a transition the state machine refuses", %{admin: admin, device: device} do

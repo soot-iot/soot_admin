@@ -6,6 +6,12 @@ the project adheres to semantic versioning.
 
 ## [Unreleased]
 
+### Changed — unquarantine
+- `soot_core`'s `unquarantine` now returns a device that never enrolled
+  to `:bootstrapped` instead of `:operational`. The Unquarantine
+  control reports "Device <serial> released from quarantine." (it said
+  "back in operation", which is not true of a bootstrapped device).
+
 ### Changed — a dense layout, one stylesheet
 - The generated shell is a 36 px bar across the top (tabs, user, sign
   out) with the page below it using the whole window; the 14 rem

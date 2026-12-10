@@ -618,7 +618,7 @@ defmodule SootAdmin.GeneratedAdminLiveTest do
       view |> element("#soot-action-device-unquarantine-#{device.id}") |> render_click()
 
       assert device_state(device) == :operational
-      assert flash(view, :info) =~ "Device ACME-0001 back in operation."
+      assert flash(view, :info) =~ "Device ACME-0001 released from quarantine."
       assert view |> element("#soot-device-state") |> render() =~ "operational"
     end
 

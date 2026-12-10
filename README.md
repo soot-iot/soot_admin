@@ -315,6 +315,12 @@ to `<detail_path>/<device id>`), `SegmentTable.table` takes
 active certificate, in a column that stays in view when the table
 scrolls sideways; see "Actions").
 
+A table reads one page at a time when the resource's primary read
+action supports pagination, which the device and certificate resources
+do (`soot_core`, `ash_pki`); over a read action without it Cinder loads
+every row and shows no page controls, which is what the stream and
+segment tables do with their handful of rows.
+
 A table takes the height it is given. Inside `<div class="soot-fill">`
 in the generated layout that is the rest of the window: the filters
 stay above, the page controls below, and the rows scroll in between

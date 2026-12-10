@@ -175,19 +175,27 @@ defmodule SootAdmin.UI do
 
   attr :brief, :boolean,
     default: false,
-    doc: "With `now`: the time of day and the age only, for a narrow column."
+    doc: "With `now`: only the age, for a narrow column; the time is the title."
 
   @doc """
   A timestamp as `2026-04-27 12:30:05` in UTC (the page says so once),
-  with the full value as its title. `brief` leaves the date to the
-  title: `12:30:05 2m ago`.
+  with the full value as its title. `brief` shows only how long ago it
+  was (`2m ago`) and leaves the time to the title.
   """
   def time(%{value: nil} = assigns), do: ~H(<span class="soot-muted">—</span>)
+
+  def time(%{brief: true, now: %DateTime{}} = assigns) do
+    ~H"""
+    <time id={@id} datetime={Format.value(@value)} title={Format.time(@value) <> " UTC"}>
+      {Format.age(@value, @now)}
+    </time>
+    """
+  end
 
   def time(assigns) do
     ~H"""
     <time id={@id} datetime={Format.value(@value)} title={Format.value(@value) <> " UTC"}>
-      {if @brief and @now, do: String.slice(Format.time(@value), 11, 8), else: Format.time(@value)}
+      {Format.time(@value)}
       <span :if={@now} class="soot-muted">{Format.age(@value, @now)}</span>
     </time>
     """

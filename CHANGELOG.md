@@ -36,6 +36,10 @@ the project adheres to semantic versioning.
   with their age, an active certificate within 30 days of expiry is
   flagged. `page_size` defaults to 50 with a 25 / 50 / 100 / 200 choice;
   sorting replaces the previous sort instead of adding to it.
+- With `soot_core` and `ash_pki` from the same day (their primary reads
+  now support pagination) the device, enrollment and certificate tables
+  read one page at a time and show page controls; they used to load
+  every row.
 - Timestamps are written `2026-04-27 12:30:05` in UTC everywhere
   (telemetry rows with milliseconds), counts with thousands separators,
   byte counts as kB / MB / GB.

@@ -383,6 +383,9 @@ defmodule SootAdmin.Chart do
     end)
   end
 
+  # One sample in the bucket is its own minimum and maximum.
+  defp detail(%{min: min, max: max, count: 1}) when is_number(min) and is_number(max), do: "n 1"
+
   defp detail(%{min: min, max: max, count: count}) when is_number(min) and is_number(max),
     do: "min #{Format.value(min)} · max #{Format.value(max)} · n #{count}"
 
